@@ -41,6 +41,9 @@ const {
   secureConfigFromRenderer,
 } = require('../src/utils/ConfigSecrets');
 const { autoUpdater } = require('electron-updater');
+// Already loaded through GoogleDriveService; required here so desktop-side
+// failures can reach the rotating log the in-app Logs page reads.
+const logger = require('../src/utils/logger');
 
 const APP_NAME = 'Backup Genie';
 let mainWindow = null;
@@ -388,6 +391,18 @@ async function appendDesktopLog(message) {
   } catch {
     // Logging must never stop the scheduler or backup operation.
   }
+}
+
+// Desktop events go to desktop-scheduler.log, but the Logs page inside the app
+// reads only tally-backup-*.log, so a failure written to one of them is a failure
+// the user cannot find. Anything worth asking support about goes to both.
+async function logDesktopError(message) {
+  try {
+    logger.error(message);
+  } catch {
+    // The rotating logger is best effort; the desktop log below is the fallback.
+  }
+  await appendDesktopLog(message);
 }
 
 async function applyDesktopSettings(config) {
@@ -982,6 +997,62 @@ async function testProfile(profileName) {
   return testStorageProfile({ config, source, driveService });
 }
 
+// The service reports a refusal as JSON, but a crashed container or the proxy in
+// front of it answers with an HTML error page that parses as nothing. A bare
+// 'Sign-in failed.' then sent people looking for a fault in their Google account,
+// when the status code alone shows the service is the one at fault.
+function signInRejection(response, body, controlPlaneUrl) {
+  const status = `HTTP ${response.status}${response.statusText ? ` ${response.statusText}` : ''}`;
+  if (body.error) {
+    return `Signed in with Google, but the Backup Genie service refused the sign-in: ${body.error} (${status}).`;
+  }
+  if (response.status >= 500) {
+    return (
+      `Signed in with Google, but the Backup Genie service at ${controlPlaneUrl} is not serving requests ` +
+      `(${status}). That is a fault in the service, not in your account. Try again later, or continue ` +
+      `offline: your backups are unaffected.`
+    );
+  }
+  return (
+    `Signed in with Google, but the Backup Genie service at ${controlPlaneUrl} gave an unexpected ${status} ` +
+    `and no reason. Your backups are unaffected.`
+  );
+}
+
+// Identity sign-in in two halves: Google proves who the user is, then our own
+// service turns that into a session for this device. Which half failed is the
+// first thing anyone reading the error needs, so the halves are reported apart.
+async function signInToAccount() {
+  const config = await loadConfig();
+  const controlPlaneUrl = config.account?.controlPlaneUrl || config.email?.relay?.controlPlaneUrl;
+  if (!controlPlaneUrl) throw new Error('No Backup Genie service address is configured, so sign-in is unavailable.');
+  // Reuse the OAuth client that already has the loopback redirect registered.
+  const credentials = await new GoogleDriveService(config.googleDrive || {}).loadCredentials();
+  const { idToken } = await signInWithGoogle(credentials);
+  const endpoint = `${controlPlaneUrl.replace(/\/$/, '')}/v1/auth/google`;
+  let response;
+  try {
+    response = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ idToken, device: await deviceIdentity(app.getVersion()) }),
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch (error) {
+    // Google accepted the sign-in; our own service is what could not be reached.
+    throw new Error(
+      `Signed in with Google, but the Backup Genie service at ${controlPlaneUrl} could not be reached ` +
+        `(${error.message}). Check your connection and try again. Your backups are unaffected.`
+    );
+  }
+  // A JSON body of 'null' parses without throwing, so the fallback covers both a
+  // body that is not JSON at all and one that is JSON but holds nothing.
+  const body = (await response.json().catch(() => null)) || {};
+  if (!response.ok) throw new Error(signInRejection(response, body, controlPlaneUrl));
+  await appendDesktopLog(`Signed in as ${body.user?.email || 'unknown account'}.`);
+  return saveSession({ token: body.token, user: body.user });
+}
+
 function registerIpc() {
   ipcMain.handle('config:get', async () => ({ config: await loadConfigForRenderer(), path: configPath() }));
   ipcMain.handle('config:save', async (_event, config) => {
@@ -1050,32 +1121,17 @@ function registerIpc() {
     return clearSession();
   });
   ipcMain.handle('session:sign-in', async () => {
-    const config = await loadConfig();
-    const controlPlaneUrl = config.account?.controlPlaneUrl || config.email?.relay?.controlPlaneUrl;
-    if (!controlPlaneUrl) throw new Error('No Backup Genie service address is configured, so sign-in is unavailable.');
-    // Reuse the OAuth client that already has the loopback redirect registered.
-    const credentials = await new GoogleDriveService(config.googleDrive || {}).loadCredentials();
-    const { idToken } = await signInWithGoogle(credentials);
-    const endpoint = `${controlPlaneUrl.replace(/\/$/, '')}/v1/auth/google`;
-    let response;
     try {
-      response = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ idToken, device: await deviceIdentity(app.getVersion()) }),
-        signal: AbortSignal.timeout(15000),
-      });
+      return await signInToAccount();
     } catch (error) {
-      // Google accepted the sign-in; our own service is what could not be reached.
-      throw new Error(
-        `Signed in with Google, but the Backup Genie service at ${controlPlaneUrl} could not be reached ` +
-          `(${error.message}). Check your connection and try again. Your backups are unaffected.`
-      );
+      // A sign-in failure used to reach the main process's stderr and nowhere
+      // else, so the one step that depends on a remote service left nothing to
+      // look up afterwards. Abandoning the browser window is a choice rather
+      // than a fault, so it is not recorded as an error.
+      if (/cancell?ed/i.test(error.message)) await appendDesktopLog('Sign-in cancelled before it completed.');
+      else await logDesktopError(`Sign-in failed: ${error.message}`);
+      throw error;
     }
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(body.error || 'Sign-in failed.');
-    appendDesktopLog(`Signed in as ${body.user?.email || 'unknown account'}.`);
-    return saveSession({ token: body.token, user: body.user });
   });
   ipcMain.handle('session:sign-in-cancel', async () => cancelSignIn());
   ipcMain.handle('system:default-restore-dir', async (_event, label) => {
