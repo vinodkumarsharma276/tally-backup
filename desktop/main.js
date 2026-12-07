@@ -1009,8 +1009,8 @@ function signInRejection(response, body, controlPlaneUrl) {
   if (response.status >= 500) {
     return (
       `Signed in with Google, but the Backup Genie service at ${controlPlaneUrl} is not serving requests ` +
-      `(${status}). That is a fault in the service, not in your account. Try again later, or continue ` +
-      `offline: your backups are unaffected.`
+      `(${status}). That is a fault in the service, not in your account, so signing in with a different ` +
+      `account will not help. Scheduled backups carry on in the background meanwhile; try again later.`
     );
   }
   return (
