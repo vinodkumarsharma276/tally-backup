@@ -158,6 +158,26 @@ async function main() {
     assert.strictEqual(response.status, 401);
   });
 
+  // Deployed without an audience list, the service cannot tell which application
+  // a token was minted for, so in production it refuses instead of guessing.
+  await check('production refuses sign-in when no client ids are configured', async () => {
+    const prodStore = new MemoryStore();
+    await prodStore.init();
+    const prodApp = createApp({
+      config: { ...loadConfig({ JWT_SECRET: 'test-secret', NODE_ENV: 'production' }), googleClientIds: [] },
+      store: prodStore,
+      verifyIdToken: async () => {
+        throw new Error('verification must not be reached');
+      },
+    });
+    const prodServer = http.createServer(prodApp).listen(0, '127.0.0.1');
+    await new Promise((resolve) => prodServer.once('listening', resolve));
+    const response = await request(prodServer, 'POST', '/v1/auth/google', { idToken: 'token' });
+    prodServer.close();
+    assert.strictEqual(response.status, 503);
+    assert.match(response.body.error, /GOOGLE_CLIENT_IDS/);
+  });
+
   server.close();
 
   const failed = results.filter(([, ok]) => !ok);
