@@ -3,6 +3,16 @@ import { BrandMark } from '../../shared/Brand.jsx';
 import edition from '../../shared/edition.json';
 
 const api = window.tallyDesktop;
+
+// Electron wraps whatever an IPC handler throws: "Error invoking remote method
+// 'session:sign-in': Error: <the real sentence>". Only the handler's own sentence
+// means anything to the person reading the toast, so the plumbing is stripped off.
+function plainMessage(error) {
+  const text = typeof error === 'string' ? error : error?.message || 'Something went wrong.';
+  return text
+    .replace(/^Error invoking remote method '[^']*':\s*/, '')
+    .replace(/^[A-Za-z]*Error:\s*/, '');
+}
 const PAGES = [
   ['overview', 'Overview', '⌂'],
   ['sources', 'Backup & restore', '⇄'],
@@ -1488,7 +1498,7 @@ function OnboardingWizard({ baseConfig, onSavedConfig, onFinish, operation, prog
       if (missing.length) throw new Error(`Finish setting up your storage first (missing: ${missing.join(', ')}).`);
       await api.startOperation({ type: 'backup' });
     } catch (error) {
-      setWizardError(error.message);
+      setWizardError(plainMessage(error));
       notify(error.message, 'error');
     }
   };
@@ -1496,7 +1506,7 @@ function OnboardingWizard({ baseConfig, onSavedConfig, onFinish, operation, prog
     setSaving(true);
     setWizardError('');
     try { await persist(true); onFinish(); }
-    catch (error) { setWizardError(error.message); notify(error.message, 'error'); setSaving(false); }
+    catch (error) { setWizardError(plainMessage(error)); notify(error.message, 'error'); setSaving(false); }
   };
   // Setup is optional: everything here can be configured later in Settings.
   const skipSetup = async () => {
@@ -1506,7 +1516,7 @@ function OnboardingWizard({ baseConfig, onSavedConfig, onFinish, operation, prog
       const result = await api.saveConfig({ ...baseConfig, onboarding: { completed: true, version: 1 } });
       onSavedConfig(result.config);
       onFinish();
-    } catch (error) { setWizardError(error.message); setSaving(false); }
+    } catch (error) { setWizardError(plainMessage(error)); setSaving(false); }
   };
 
   const renderStep = () => {
@@ -1795,7 +1805,7 @@ export default function App() {
   }, [theme]);
 
   const notify = (message, tone = 'success') => {
-    setToast({ message, tone });
+    setToast({ message: plainMessage(message), tone });
     window.setTimeout(() => setToast(null), 4200);
   };
 
