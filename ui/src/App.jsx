@@ -1748,7 +1748,6 @@ export default function App() {
   const [theme, setTheme] = useState(() => localStorage.getItem('bg-theme') || 'dark');
   const [googleAccounts, setGoogleAccounts] = useState({});
   const [session, setSession] = useState({ signedIn: false, user: null });
-  const [offlineMode, setOfflineMode] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
   const [repoConflict, setRepoConflict] = useState(null);
   const [backupWarning, setBackupWarning] = useState(null);
@@ -2054,18 +2053,21 @@ export default function App() {
 
   if (!config) return <div className="loading-screen"><BrandMark large /><div className="loading-bar"><span /></div><p>Preparing your backup workspace…</p></div>;
 
-  // Accounts are optional: with no service configured the app is fully usable.
-  if (!session.signedIn && !offlineMode && session.signInAvailable) {
+  // An account is required wherever one can be had: this app holds somebody's
+  // backups, and the account is what ties a licence and a machine to a person.
+  // Where the config carries no service address -- a development config, an
+  // install before onboarding -- signing in is impossible rather than merely
+  // undone, so the app stays usable instead of opening onto a wall with no way
+  // through it.
+  if (!session.signedIn && session.signInAvailable) {
     return (
       <div className="loading-screen sign-in-screen">
         <BrandMark large />
         <h1>Backup Genie</h1>
-        <p>Sign in to manage your backups. Scheduled backups keep running either way.</p>
+        <p>Sign in to manage your backups. Scheduled backups keep running in the background, signed in or not.</p>
         <div className="sign-in-actions">
           <Button busy={signingIn} onClick={signIn}>Sign in with Google</Button>
-          {signingIn
-            ? <Button variant="secondary" onClick={cancelSignIn}>Cancel</Button>
-            : <Button variant="secondary" onClick={() => setOfflineMode(true)}>Continue offline</Button>}
+          {signingIn && <Button variant="secondary" onClick={cancelSignIn}>Cancel</Button>}
         </div>
         {signingIn && <p className="sign-in-hint">Finish signing in using the browser window that just opened.</p>}
         {toast && <div className={cx('toast', toast.tone)}>{toast.message}</div>}
@@ -2112,15 +2114,9 @@ export default function App() {
               </div>
               <button type="button" className="account-signout" onClick={signOut}>Sign out</button>
             </>
-          ) : session.signInAvailable ? (
-            <>
-              <div className="account-detail">
-                <strong>Not signed in</strong>
-                <span>Backups still run as normal.</span>
-              </div>
-              <Button variant="secondary" busy={signingIn} onClick={signIn}>Sign in</Button>
-            </>
           ) : (
+            // Only reachable where no account service is configured: with one, the
+            // sign-in screen above stands in front of the whole app.
             <div className="account-detail">
               <strong>This computer</strong>
               <span>Backups run locally. No account needed.</span>
