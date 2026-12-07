@@ -25,7 +25,7 @@ main { min-width:0; overflow:hidden; }.topbar { height:80px; padding:0 36px; bor
 .progress-panel{border:1px solid #22503f;background:linear-gradient(120deg,#0d2624,#0d1c24);border-radius:15px;padding:20px 22px;max-width:100%;overflow:hidden}.progress-topline{display:flex;justify-content:space-between;align-items:center}.progress-topline h3{margin:4px 0 0;font:700 15px 'Manrope'}.progress-track{height:7px;background:#172b2e;border-radius:10px;overflow:hidden;margin:18px 0 9px}.progress-fill{height:100%;border-radius:10px;background:linear-gradient(90deg,#25b77f,#56e2ac);transition:width .22s}.progress-metrics{display:flex;flex-wrap:wrap;gap:8px 22px;color:#7e96a2;font-size:10px}.progress-metrics strong{color:#64e4b2}.progress-message{font-family:Consolas,monospace;font-size:10px;color:#718994;margin-top:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.progress-failed{border-color:#61303a}.progress-success{border-color:#285441}
 .field{display:flex;flex-direction:column;gap:7px;min-width:0;flex:1}.field-label{color:#94a7b2;font-size:10px;font-weight:700;display:flex;justify-content:space-between}.field input,.field select,select{width:100%;height:38px;border:1px solid #273b47;border-radius:8px;background:#09151d;color:#dbe5ea;padding:0 11px;outline:none;font-size:11px}.field input:focus,.field select:focus,select:focus{border-color:#3aae83;box-shadow:0 0 0 3px rgba(58,174,131,.08)}.field-hint{font-size:9px;color:#5f7582}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.form-grid.three{grid-template-columns:repeat(3,minmax(0,1fr))}.path-row{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:end;margin-top:14px}.path-row.compact{margin-top:12px}.source-editor-head,.storage-head{display:flex;align-items:center;gap:12px;margin-bottom:19px}.source-editor-head>div:nth-child(2),.storage-head>div:nth-child(2){flex:1}.source-editor-head h3,.storage-head h3{margin:0}.source-editor-head div span,.storage-head div span{font-size:10px;color:var(--muted)}.toggle input{display:none}.toggle span{display:block;width:36px;height:20px;border-radius:99px;background:#263944;position:relative;cursor:pointer;transition:.2s}.toggle span:after{content:'';position:absolute;width:14px;height:14px;border-radius:50%;background:#81939e;top:3px;left:3px;transition:.2s}.toggle input:checked+span{background:#1b7657}.toggle input:checked+span:after{left:19px;background:#5de4af}.subpanel{margin-top:18px;padding:15px;background:#09161d;border:1px solid #192c36;border-radius:10px}.check-row{display:flex;gap:8px;align-items:center;font-size:10px;color:#95a8b4;margin-top:13px}.check-row input{accent-color:#32c98e}.card-footer{display:flex;justify-content:flex-end;margin-top:17px;padding-top:15px;border-top:1px solid #192b35}
 .preference-list{display:flex;flex-direction:column}.preference-row{display:flex;justify-content:space-between;align-items:center;padding:13px 0;border-top:1px solid #192b35}.preference-row:first-child{border-top:0}.preference-row>div{display:flex;flex-direction:column;gap:3px}.preference-row strong{font-size:11px}.preference-row>div span{font-size:9px;color:#718793}.schedule-list{margin-top:16px;border:1px solid #1c313b;border-radius:10px;overflow:hidden}.schedule-list>div{display:grid;grid-template-columns:1fr 130px 130px;gap:12px;padding:10px 12px;border-top:1px solid #1a2c36;font-size:9px}.schedule-list>div:first-child{border-top:0}.schedule-list strong{font-size:10px}.schedule-list span{font-family:Consolas;color:#85a0ad}.schedule-list em{font-style:normal;color:#607783}.scheduler-errors{display:flex;flex-direction:column;gap:5px;margin-top:14px;padding:11px;border-radius:9px;background:rgba(255,102,117,.07);color:#ff9da7;font-size:9px}
-.storage-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.storage-card{display:flex;flex-direction:column}.provider-logo{width:40px;height:40px;border-radius:11px;display:grid;place-items:center;font:800 12px 'Manrope';background:#182a35;color:#a7bbc6}.provider-google_drive{background:linear-gradient(145deg,#1f6f55,#244f85);color:#fff}.provider-azure_blob{background:#123c5e;color:#64b9ff}.provider-s3{background:#4c263c;color:#ffb15e}.provider-local{background:#17483b;color:#5de1ac}.provider-network{background:#302850;color:#baaaff}.provider-managed{background:linear-gradient(145deg,#1f6f55,#12503a);color:#fff;font-size:11px}.storage-head>.pill{margin-left:auto}.storage-card>.field,.storage-card>.path-row{margin-top:12px}.secret-fields{margin-top:14px}.credential-note{font-size:9px;color:#637987;background:#0a161d;border-radius:8px;padding:10px;margin-top:15px;line-height:1.45;display:flex;gap:8px;align-items:center}.credential-note>span{width:17px;height:17px;border-radius:50%;background:#192a34;display:grid;place-items:center}.credential-note.credential-stored{color:#70d9ad;background:rgba(43,188,127,.07)}.credential-note.credential-stored>span{background:#1c694d;color:#7aebbc}.storage-actions{gap:8px}.static-field{height:38px;border:1px solid #273b47;border-radius:8px;background:#09151d;padding:0 11px;display:flex;align-items:center;font-size:10px;color:#8da1ad}.restore-controls>.button{margin-top:17px}.restore-warning{display:flex;gap:10px;padding:12px;border-left:3px solid var(--amber);background:rgba(244,189,91,.06);margin-top:15px;font-size:10px}.restore-warning span{color:#8fa2ad}.snapshot-list{display:flex;flex-direction:column}.snapshot-row{border:0;border-top:1px solid #192b35;background:transparent;padding:14px 4px;display:grid;grid-template-columns:18px 1fr auto;text-align:left;align-items:center;cursor:pointer}.snapshot-row:hover,.snapshot-row.selected{background:#102029}.timeline-dot{width:8px;height:8px;border-radius:50%;background:#3ccd91;box-shadow:0 0 0 4px rgba(60,205,145,.08)}.snapshot-row div{display:flex;flex-direction:column}.snapshot-row strong{font-size:11px}.snapshot-row div span{font-size:9px;color:#6e8491;margin-top:4px}.snapshot-id{font:9px Consolas;color:#5f7582}.log-viewer{background:#061017;border:1px solid #182b35;border-radius:14px;min-height:520px;max-height:650px;overflow:auto;padding:14px 0}.log-line{display:grid;grid-template-columns:45px 1fr;padding:3px 16px;font-size:10px}.log-line:hover{background:#0d1c24}.log-line>span{color:#38505d;text-align:right;padding-right:14px}.log-line code{color:#8ca1ad;white-space:pre-wrap;word-break:break-word;font-family:Consolas,monospace}
+.storage-card{display:flex;flex-direction:column}.provider-logo{width:40px;height:40px;border-radius:11px;display:grid;place-items:center;font:800 12px 'Manrope';background:#182a35;color:#a7bbc6}.provider-google_drive{background:linear-gradient(145deg,#1f6f55,#244f85);color:#fff}.provider-azure_blob{background:#123c5e;color:#64b9ff}.provider-s3{background:#4c263c;color:#ffb15e}.provider-local{background:#17483b;color:#5de1ac}.provider-network{background:#302850;color:#baaaff}.provider-managed{background:linear-gradient(145deg,#1f6f55,#12503a);color:#fff;font-size:11px}.storage-head-status{margin-left:auto;display:flex;gap:6px;align-items:center;flex:none}.storage-card>.field,.storage-card>.path-row{margin-top:12px}.secret-fields{margin-top:14px}.credential-note{font-size:9px;color:#637987;background:#0a161d;border-radius:8px;padding:10px;margin-top:15px;line-height:1.45;display:flex;gap:8px;align-items:center}.credential-note>span{width:17px;height:17px;border-radius:50%;background:#192a34;display:grid;place-items:center}.credential-note.credential-stored{color:#70d9ad;background:rgba(43,188,127,.07)}.credential-note.credential-stored>span{background:#1c694d;color:#7aebbc}.storage-actions{gap:8px}.static-field{height:38px;border:1px solid #273b47;border-radius:8px;background:#09151d;padding:0 11px;display:flex;align-items:center;font-size:10px;color:#8da1ad}.restore-controls>.button{margin-top:17px}.restore-warning{display:flex;gap:10px;padding:12px;border-left:3px solid var(--amber);background:rgba(244,189,91,.06);margin-top:15px;font-size:10px}.restore-warning span{color:#8fa2ad}.snapshot-list{display:flex;flex-direction:column}.snapshot-row{border:0;border-top:1px solid #192b35;background:transparent;padding:14px 4px;display:grid;grid-template-columns:18px 1fr auto;text-align:left;align-items:center;cursor:pointer}.snapshot-row:hover,.snapshot-row.selected{background:#102029}.timeline-dot{width:8px;height:8px;border-radius:50%;background:#3ccd91;box-shadow:0 0 0 4px rgba(60,205,145,.08)}.snapshot-row div{display:flex;flex-direction:column}.snapshot-row strong{font-size:11px}.snapshot-row div span{font-size:9px;color:#6e8491;margin-top:4px}.snapshot-id{font:9px Consolas;color:#5f7582}.log-viewer{background:#061017;border:1px solid #182b35;border-radius:14px;min-height:520px;max-height:650px;overflow:auto;padding:14px 0}.log-line{display:grid;grid-template-columns:45px 1fr;padding:3px 16px;font-size:10px}.log-line:hover{background:#0d1c24}.log-line>span{color:#38505d;text-align:right;padding-right:14px}.log-line code{color:#8ca1ad;white-space:pre-wrap;word-break:break-word;font-family:Consolas,monospace}
 .empty-state{padding:55px 20px;text-align:center;color:var(--muted)}.empty-icon{width:50px;height:50px;border-radius:15px;background:#14242d;display:grid;place-items:center;margin:0 auto 14px;color:#62dba9;font-size:22px}.empty-state h3{color:#d7e2e8;margin:0 0 7px}.empty-state p{font-size:11px;max-width:440px;margin:0 auto 16px;line-height:1.55}.toast{position:fixed;right:25px;bottom:24px;max-width:420px;padding:13px 17px;border:1px solid #24513f;border-radius:11px;background:#10281f;color:#a7edcd;display:flex;gap:10px;align-items:center;font-size:11px;box-shadow:0 20px 55px rgba(0,0,0,.35);z-index:10}.toast>span{width:20px;height:20px;border-radius:50%;background:#1f704f;display:grid;place-items:center}.toast-error{border-color:#5f3039;background:#2d171d;color:#ffb8bf}.toast-error>span{background:#913b49}.loading-screen{height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;color:#849aa7}.loading-bar{width:180px;height:4px;background:#172832;border-radius:5px;overflow:hidden}.loading-bar span{display:block;width:45%;height:100%;background:var(--green);animation:load 1.2s ease-in-out infinite}@keyframes load{0%{transform:translateX(-100%)}100%{transform:translateX(320%)}}
 @media(max-width:1150px){.app-shell{grid-template-columns:215px 1fr}.content{padding:24px}.metric-grid{grid-template-columns:repeat(2,1fr)}.hero-copy h2{font-size:29px}.shield-visual{width:180px}.form-grid.three{grid-template-columns:repeat(2,1fr)}}
 .section-heading-actions{display:flex;align-items:center;gap:10px}
@@ -36,14 +36,6 @@ main { min-width:0; overflow:hidden; }.topbar { height:80px; padding:0 36px; bor
 /* The generic .field input rule would size these like text boxes. */
 .check-row input[type='checkbox']{width:15px;min-width:15px;height:15px;flex:none;padding:0;border-radius:4px;accent-color:#32c98e}
 [data-theme='light'] .destination-list{background:#fff;border-color:#cfdae2}
-.source-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
-.source-grid .card{padding:18px}
-.source-grid .form-grid,.source-grid .form-grid.three{grid-template-columns:1fr;gap:11px}
-.source-grid .source-editor-head{margin-bottom:14px}
-.source-grid .subpanel{margin-top:14px;padding:12px}
-.source-grid .card-footer{margin-top:14px;padding-top:12px}
-@media(max-width:1150px){.source-grid{grid-template-columns:1fr}}
-@media(min-width:1620px){.source-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .source-actions{display:flex;gap:8px;align-items:center;justify-content:flex-end}
 .wizard-error{margin:0 0 12px;padding:11px 14px;border-radius:9px;background:rgba(224,112,90,.12);border:1px solid rgba(224,112,90,.45);display:flex;flex-direction:column;gap:3px}
 .wizard-error strong{font-size:12px;color:#f0a48f}
@@ -70,20 +62,44 @@ main { min-width:0; overflow:hidden; }.topbar { height:80px; padding:0 36px; bor
 .card-footer{gap:10px;flex-wrap:wrap}
 .restore-card .card-footer{justify-content:flex-end;gap:10px}
 
+/* ============================================================
+   CARD GRIDS
+   Storage profiles, backup sources and restore points are all
+   editable cards. They read as cards only at a readable measure:
+   stretched across half of a 1900px window the labels float far
+   from their inputs and each card turns into a wall. So the track
+   is capped and the row is left-aligned — one card stays card
+   sized, more cards flow in beside it.
+   ============================================================ */
+.card-grid{display:grid;gap:16px;align-items:start;
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,460px),1fr))}
+/* 460px is the floor at which a card's four footer actions still sit on one
+   row; the cap keeps a lone card from stretching across the whole window. */
+.card-grid>.card{max-width:540px}
+
 /* Denser cards: the same information in less vertical space. */
-.source-grid .card{padding:15px}
-.source-grid .form-grid{gap:10px}
-.source-grid .subpanel{margin-top:11px;padding:10px 11px}
-.source-grid .source-editor-head{margin-bottom:11px}
-.source-grid .card-footer{margin-top:11px;padding-top:10px}
-.source-grid .field{gap:5px}
-.source-grid .field input,.source-grid .field select,.source-grid select{height:33px;font-size:10.5px}
-.source-grid .storage-facts{margin-top:11px;padding:10px 12px;gap:5px}
-.source-grid .storage-facts>div{grid-template-columns:96px minmax(0,1fr);gap:10px}
-.source-grid .path-row{margin-top:10px}
-.source-grid .folder-row{margin-top:8px}
-.storage-card .secret-fields{margin-top:10px}
+.card-grid .card{padding:16px}
+.card-grid .form-grid{gap:10px}
+.card-grid .subpanel{margin-top:11px;padding:10px 11px}
+.card-grid .source-editor-head,.card-grid .storage-head{margin-bottom:12px}
+.card-grid .field{gap:5px}
+.card-grid .field input,.card-grid .field select,.card-grid select{height:33px;font-size:10.5px}
+.card-grid .storage-facts{margin-top:11px;padding:10px 12px;gap:5px}
+.card-grid .storage-facts>div{grid-template-columns:100px minmax(0,1fr);gap:10px}
+.card-grid .path-row{margin-top:10px}
+.card-grid .folder-row{margin-top:8px}
+/* Four actions have to share one narrow footer without wrapping. */
+.card-grid .card-footer{margin-top:12px;padding-top:11px;gap:8px}
+.card-grid .card-footer .button{height:32px;padding:0 12px;font-size:11px}
+/* Short fields pair up; the ones whose values are long sentences (backup type,
+   destination lists) claim the full row so nothing is clipped. */
+.source-grid .form-grid,.source-grid .form-grid.three{grid-template-columns:repeat(2,minmax(0,1fr))}
+.card-grid .span-all{grid-column:1/-1}
+.storage-card .secret-fields,.storage-card .profile-field{margin-top:10px}
 .storage-card .credential-note{margin-top:10px;padding:8px 10px}
+.storage-card .profile-warning{margin-top:11px;padding:9px 11px;font-size:10.5px}
+.page-note{margin:-6px 0 0;font-size:11px;color:#5f7582;max-width:720px;line-height:1.5}
+[data-theme='light'] .page-note{color:#71838f}
 .history-list{display:flex;flex-direction:column}
 .history-row{display:flex;align-items:center;gap:12px;padding:11px 2px;border-bottom:1px solid #16262f}
 .history-row:last-child{border-bottom:0}
@@ -208,6 +224,11 @@ main { min-width:0; overflow:hidden; }.topbar { height:80px; padding:0 36px; bor
 [data-theme='light'] .button-danger-ghost{color:#c93b48;border-color:#eccdd1}
 [data-theme='light'] .button-danger-ghost:hover{background:#fbeef0}
 [data-theme='light'] .pill{background:#e9eff4;color:#53687a}
+/* The toned pills carry meaning (a storage profile's connection state), so the
+   light theme has to keep them apart from a plain neutral pill. */
+[data-theme='light'] .pill-success{background:rgba(18,167,111,.12);color:#0b6a48}
+[data-theme='light'] .pill-info{background:rgba(47,127,224,.12);color:#2063b5}
+[data-theme='light'] .pill-violet{background:rgba(123,92,240,.12);color:#5a3fcc}
 [data-theme='light'] .field-label{color:#4d616f}
 [data-theme='light'] .field input,[data-theme='light'] .field select,[data-theme='light'] select,[data-theme='light'] .static-field{background:#ffffff;border-color:#cfdae2;color:#16242e}
 [data-theme='light'] .field-hint{color:#71838f}

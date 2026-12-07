@@ -131,6 +131,15 @@ function createApp({ config, store, vendingProvider, billingProvider, audit = ne
     try {
       const { idToken, device } = req.body || {};
       if (!idToken) return res.status(400).json({ error: 'idToken is required' });
+      // With no audience list every Google ID token verifies, including one minted
+      // for somebody else's application, so a production service deployed without
+      // GOOGLE_CLIENT_IDS refuses sign-in rather than issuing sessions it cannot
+      // attribute. Development stays permissive: tests and local runs need no
+      // OAuth client of their own.
+      if (!config.googleClientIds.length && config.nodeEnv === 'production') {
+        audit.record('auth.google', { outcome: 'denied', reason: 'no client ids configured', ip: clientIp(req) });
+        return res.status(503).json({ error: 'sign-in is not configured on this service (GOOGLE_CLIENT_IDS is unset)' });
+      }
       let profile;
       try {
         profile = await verifyIdToken(idToken, { clientIds: config.googleClientIds });

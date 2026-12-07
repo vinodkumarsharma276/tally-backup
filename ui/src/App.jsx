@@ -3,6 +3,16 @@ import { BrandMark } from '../../shared/Brand.jsx';
 import edition from '../../shared/edition.json';
 
 const api = window.tallyDesktop;
+
+// Electron wraps whatever an IPC handler throws: "Error invoking remote method
+// 'session:sign-in': Error: <the real sentence>". Only the handler's own sentence
+// means anything to the person reading the toast, so the plumbing is stripped off.
+function plainMessage(error) {
+  const text = typeof error === 'string' ? error : error?.message || 'Something went wrong.';
+  return text
+    .replace(/^Error invoking remote method '[^']*':\s*/, '')
+    .replace(/^[A-Za-z]*Error:\s*/, '');
+}
 const PAGES = [
   ['overview', 'Overview', '⌂'],
   ['sources', 'Backup & restore', '⇄'],
@@ -93,11 +103,12 @@ function Field({ label, hint, action, className, ...props }) {
   );
 }
 
-function SelectField({ label, children, ...props }) {
+function SelectField({ label, hint, className, children, ...props }) {
   return (
-    <label className="field">
+    <label className={cx('field', className)}>
       <span className="field-label">{label}</span>
       <select {...props}>{children}</select>
+      {hint && <span className="field-hint">{hint}</span>}
     </label>
   );
 }
@@ -410,7 +421,7 @@ function Sources({ config, setConfig, chooseDirectory, googleAccount, notify, op
   return (
     <div className="page-stack">
       <div className="page-title-row"><div><span className="eyebrow">Data jobs</span><h2>Backup &amp; restore sources</h2><p>Choose what to protect, where to store it, and when restores should run.</p></div><div className="section-heading-actions"><SaveBar dirty={dirty} saving={saving} onSave={onSave} /><Button onClick={add}>+ Add source</Button></div></div>
-      <div className="source-grid">
+      <div className="source-grid card-grid">
       {sources.map((source, index) => (
         <article className="card source-editor" key={`source-${index}`}>
           <div className="source-editor-head">
@@ -425,6 +436,7 @@ function Sources({ config, setConfig, chooseDirectory, googleAccount, notify, op
             </SelectField>
             {source.operation === 'backup' && (
               <SelectField
+                className="span-all"
                 label="Backup type"
                 value={source.mode === 'mirror' ? 'mirror' : 'versioned'}
                 onChange={(event) => {
@@ -442,7 +454,7 @@ function Sources({ config, setConfig, chooseDirectory, googleAccount, notify, op
               </SelectField>
             )}
             {source.operation === 'backup' ? (
-              <div className="field">
+              <div className="field span-all">
                 <span className="field-label">Destinations</span>
                 <div className="destination-list">
                   {profiles
@@ -487,7 +499,7 @@ function Sources({ config, setConfig, chooseDirectory, googleAccount, notify, op
                 )}
               </div>
             ) : (
-              <SelectField label="Restore from (storage)" value={source.storageProfile || ''} onChange={(event) => update(index, { storageProfile: event.target.value })}>
+              <SelectField className="span-all" label="Restore from (storage)" value={source.storageProfile || ''} onChange={(event) => update(index, { storageProfile: event.target.value })}>
                 <option value="">Choose storage…</option>{profiles.map((name) => <option key={name}>{name}</option>)}
               </SelectField>
             )}
@@ -626,7 +638,7 @@ function Sources({ config, setConfig, chooseDirectory, googleAccount, notify, op
             <div className="subpanel">
               <div className="form-grid three">
                 <SelectField label="Restore mode" value={source.restore?.mode || 'manual'} onChange={(event) => update(index, { restore: { ...source.restore, mode: event.target.value } })}><option value="manual">Manual</option><option value="scheduled">Scheduled</option></SelectField>
-                <SelectField label="Restore point" value={source.restore?.snapshotId || 'latest'} onChange={(event) => update(index, { restore: { ...source.restore, snapshotId: event.target.value } })}>
+                <SelectField className="span-all" label="Restore point" value={source.restore?.snapshotId || 'latest'} onChange={(event) => update(index, { restore: { ...source.restore, snapshotId: event.target.value } })}>
                   <option value="latest">Latest available</option>
                   {(snapshotOptions[index]?.snapshots || []).map((snapshot) => (
                     <option key={snapshot.id} value={snapshot.id}>{displayDate(snapshot.createdAt)} · {snapshot.fileCount} files · {bytes(snapshot.totalBytes)}</option>
@@ -699,41 +711,42 @@ const PROVIDER_CHOICES = [
   ['managed', 'Managed cloud'],
 ];
 
+// Only what the card cannot already show as an editable field. Repeating
+// "Drive folder" or "Bucket" under the very input that sets them doubled the
+// height of every card without telling anyone anything new.
 function profileFacts(profile, googleAccount) {
   const facts = [];
-  const prefix = profile.prefix || profile.rootPrefix;
   if (profile.type === 'google_drive') {
     facts.push([
       'Account',
       !googleAccount?.email
-        ? 'Not connected'
+        ? 'Not connected yet'
         : googleAccount.ownAccount
           ? googleAccount.email
-          : `${googleAccount.email} (shared — click “Connect Google” to use another)`,
+          : `${googleAccount.email} (shared)`,
     ]);
-    facts.push(['Drive folder', profile.rootFolderName || '—']);
     if (googleAccount?.quotaLimit) {
-      facts.push(['Drive storage', `${bytes(googleAccount.quotaUsed)} of ${bytes(googleAccount.quotaLimit)} used`]);
+      facts.push(['Drive space', `${bytes(googleAccount.quotaUsed)} of ${bytes(googleAccount.quotaLimit)} used`]);
     }
-  } else if (profile.type === 'local' || profile.type === 'network') {
-    facts.push(['Location', profile.rootDir || '—']);
+  } else if (profile.type === 'network') {
     if (profile.auth?.username) facts.push(['Signs in as', profile.auth.username]);
-  } else if (profile.type === 's3') {
-    facts.push(['Bucket', profile.bucket || '—']);
-    facts.push(['Region', profile.region || '—']);
-    if (profile.endpoint) facts.push(['Endpoint', profile.endpoint]);
-    if (prefix) facts.push(['Path prefix', prefix]);
   } else if (profile.type === 'azure_blob') {
-    facts.push(['Storage account', profile.accountName || profile.accountUrl || '—']);
-    facts.push(['Container', profile.containerName || '—']);
     facts.push(['Sign-in', { interactive: 'Microsoft sign-in', default: 'Azure default credential', managed_identity: 'Managed identity', sas: 'SAS token' }[profile.auth?.mode || 'interactive']]);
     if (profile.auth?.loginHint) facts.push(['Account', profile.auth.loginHint]);
-    if (prefix) facts.push(['Path prefix', prefix]);
-  } else if (profile.type === 'managed') {
-    facts.push(['Service', profile.controlPlaneUrl || '—']);
-    facts.push(['Account ID', profile.tenantId || '—']);
   }
   return facts;
+}
+
+// The card's headline answer: can this profile take a backup right now?
+function profileStatus(profile, googleAccount, hasSecret) {
+  if (missingProfileFields(profile).length) return ['neutral', 'Incomplete'];
+  if (profile.type === 'google_drive') {
+    if (googleAccount?.ownAccount) return ['success', 'Connected'];
+    if (googleAccount?.email) return ['info', 'Shared account'];
+    return ['neutral', 'Not connected'];
+  }
+  if (profile.type === 'local') return ['success', 'Ready'];
+  return hasSecret ? ['success', 'Ready'] : ['neutral', 'Needs credentials'];
 }
 
 function Storage({ config, setConfig, chooseDirectory, testStorage, verifyStorage, verifyingProfile, startGoogleAuth, testingProfile, notify, googleAccounts, dirty, saving, onSave }) {
@@ -820,16 +833,28 @@ function Storage({ config, setConfig, chooseDirectory, testStorage, verifyStorag
     <div className="page-stack">
       <div className="page-title-row">
         <div><span className="eyebrow">Starter edition</span><h2>Storage</h2><p>One Google Drive profile for your backups. Multiple source folders can share this destination.</p></div>
-        <div className="notify-actions">
+        <div className="section-heading-actions">
           <SaveBar dirty={dirty} saving={saving} onSave={onSave} />
           <Button variant="secondary" disabled={Object.values(profiles).filter(profile => profile.type === 'google_drive').length >= edition.maxGoogleDriveProfiles} onClick={() => addProfile('google_drive')}>+ Google Drive</Button>
         </div>
       </div>
-      <div className="storage-grid">
-        <p className="field-hint">Starter: one Google Drive profile for all backup sources. Existing storage remains accessible for restores.</p>
-        {Object.entries(profiles).map(([name, profile]) => (
+      <p className="page-note">Starter: one Google Drive profile for all backup sources. Existing storage remains accessible for restores.</p>
+      <div className="storage-grid card-grid">
+        {Object.entries(profiles).map(([name, profile]) => {
+          const [statusTone, statusLabel] = profileStatus(profile, googleAccounts[name], secretStatus.storageProfiles?.[name]);
+          const credentialsReady = profile.type === 'google_drive'
+            ? !!googleAccounts[name]?.ownAccount
+            : !!secretStatus.storageProfiles?.[name];
+          return (
           <article className="card storage-card" key={name}>
-            <div className="storage-head"><div className={`provider-logo provider-${profile.type}`}>{profile.type === 'google_drive' ? 'G' : profile.type === 'azure_blob' ? 'A' : profile.type === 's3' ? 'S3' : profile.type === 'network' ? 'N' : profile.type === 'managed' ? 'VE' : 'L'}</div><div><h3>{name}</h3><span>{storageName(profile.type)}</span></div><Pill tone={profile.tenancy === 'managed' ? 'violet' : 'neutral'}>{profile.tenancy || 'customer'}</Pill></div>
+            <div className="storage-head">
+              <div className={`provider-logo provider-${profile.type}`}>{profile.type === 'google_drive' ? 'G' : profile.type === 'azure_blob' ? 'A' : profile.type === 's3' ? 'S3' : profile.type === 'network' ? 'N' : profile.type === 'managed' ? 'VE' : 'L'}</div>
+              <div><h3>{name}</h3><span>{storageName(profile.type)}</span></div>
+              <div className="storage-head-status">
+                {profile.tenancy === 'managed' && <Pill tone="violet">Managed</Pill>}
+                <Pill tone={statusTone}>{statusLabel}</Pill>
+              </div>
+            </div>
             <div className="form-grid">
               <Field label="Profile name" defaultValue={name} onBlur={(event) => rename(name, event.target.value.trim())} />
               <div className="field">
@@ -854,7 +879,7 @@ function Storage({ config, setConfig, chooseDirectory, testStorage, verifyStorag
               </div>
             </div>
             {(publicProfileFields[profile.type] || []).map(([key, label]) => (
-              <div className={key === 'rootDir' ? 'path-row compact' : ''} key={key}>
+              <div className={key === 'rootDir' ? 'path-row compact' : 'profile-field'} key={key}>
                 <Field label={label} value={profile[key] || ''} onChange={(event) => update(name, { [key]: event.target.value })} />
                 {key === 'rootDir' && <Button variant="secondary" onClick={async () => { const selected = await chooseDirectory(profile[key]); if (selected) update(name, { [key]: selected }); }}>Browse</Button>}
               </div>
@@ -905,24 +930,24 @@ function Storage({ config, setConfig, chooseDirectory, testStorage, verifyStorag
               ))}
               <div><dt>Used by</dt><dd>{usedBy(name).length ? usedBy(name).join(', ') : 'No sources yet'}</dd></div>
             </dl>
-            <div className={cx('credential-note', (profile.type === 'google_drive' ? googleAccounts[name]?.ownAccount : secretStatus.storageProfiles?.[name]) && 'credential-stored')}>
-              <span>{(profile.type === 'google_drive' ? googleAccounts[name]?.ownAccount : secretStatus.storageProfiles?.[name]) ? '✓' : '○'}</span>
-              {profile.type === 'google_drive'
-                ? googleAccounts[name]?.ownAccount
-                  ? `This profile is connected to ${googleAccounts[name].email}. Authorization is stored securely in the OS vault.`
-                  : 'This profile has no Google account of its own yet. Click “Connect Google” and sign in with the account whose Drive should hold these backups.'
-                : secretStatus.storageProfiles?.[name]
-                  ? 'Credentials are stored in the operating system credential vault.'
-                  : ['local'].includes(profile.type) ? 'This provider does not require a password.' : 'Enter credentials and save to move them into secure OS storage.'}
-            </div>
+            {/* Once the account is in place the pill and the Account fact say so,
+                so the note is kept for the state that still needs an action. */}
+            {credentialsReady ? (
+              <div className="credential-note credential-stored"><span>✓</span>Authorization is stored in the operating system credential vault.</div>
+            ) : profile.type === 'google_drive' ? (
+              <div className="credential-note"><span>○</span>Click “Connect Google” and sign in with the account whose Drive should hold these backups.</div>
+            ) : profile.type === 'local' ? null : (
+              <div className="credential-note"><span>○</span>Enter credentials and save to move them into secure OS storage.</div>
+            )}
             <div className="card-footer storage-actions">
               <Button variant="danger-ghost" onClick={() => removeProfile(name)}>Remove</Button>
               <Button variant="secondary" busy={testingProfile === name} disabled={missingProfileFields(profile).length > 0} onClick={() => testStorage(name)}>Test connection</Button>
               <Button variant="secondary" busy={verifyingProfile === name} disabled={missingProfileFields(profile).length > 0} onClick={() => verifyStorage(name)}>Verify backup</Button>
-              {profile.type === 'google_drive' && <Button variant={googleAccounts[name]?.email ? 'secondary' : 'primary'} onClick={() => startGoogleAuth(name)}>{googleAccounts[name]?.email ? 'Use another account' : 'Connect Google'}</Button>}
+              {profile.type === 'google_drive' && <Button variant={googleAccounts[name]?.email ? 'secondary' : 'primary'} onClick={() => startGoogleAuth(name)}>{googleAccounts[name]?.email ? 'Switch account' : 'Connect Google'}</Button>}
             </div>
           </article>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
@@ -969,7 +994,7 @@ function RestoreCard({ entry, onRestore }) {
       <dl className="storage-facts">
         <div><dt>Restore points</dt><dd>{points === null ? 'Loading…' : points.length}</dd></div>
         <div><dt>Most recent</dt><dd>{latest ? displayDate(latest.createdAt) : '—'}</dd></div>
-        <div><dt>Protected folders</dt><dd>{rootLabels(latest).join(', ') || '—'}</dd></div>
+        <div><dt>Folders</dt><dd>{rootLabels(latest).join(', ') || '—'}</dd></div>
         <div><dt>Size</dt><dd>{latest ? bytes(latest.totalBytes) : '—'}</dd></div>
       </dl>
       <div className="card-footer">
@@ -1028,7 +1053,7 @@ function Restore({ config, onRestore, openFolder }) {
           <p>Every backup keeps its own history. Pick one and choose the day you want back.</p>
         </div>
       </div>
-      <div className="source-grid">
+      <div className="source-grid card-grid">
         {entries.map((entry) => (
           <RestoreCard key={entry.key} entry={entry} onRestore={onRestore} />
         ))}
@@ -1473,7 +1498,7 @@ function OnboardingWizard({ baseConfig, onSavedConfig, onFinish, operation, prog
       if (missing.length) throw new Error(`Finish setting up your storage first (missing: ${missing.join(', ')}).`);
       await api.startOperation({ type: 'backup' });
     } catch (error) {
-      setWizardError(error.message);
+      setWizardError(plainMessage(error));
       notify(error.message, 'error');
     }
   };
@@ -1481,7 +1506,7 @@ function OnboardingWizard({ baseConfig, onSavedConfig, onFinish, operation, prog
     setSaving(true);
     setWizardError('');
     try { await persist(true); onFinish(); }
-    catch (error) { setWizardError(error.message); notify(error.message, 'error'); setSaving(false); }
+    catch (error) { setWizardError(plainMessage(error)); notify(error.message, 'error'); setSaving(false); }
   };
   // Setup is optional: everything here can be configured later in Settings.
   const skipSetup = async () => {
@@ -1491,7 +1516,7 @@ function OnboardingWizard({ baseConfig, onSavedConfig, onFinish, operation, prog
       const result = await api.saveConfig({ ...baseConfig, onboarding: { completed: true, version: 1 } });
       onSavedConfig(result.config);
       onFinish();
-    } catch (error) { setWizardError(error.message); setSaving(false); }
+    } catch (error) { setWizardError(plainMessage(error)); setSaving(false); }
   };
 
   const renderStep = () => {
@@ -1779,7 +1804,7 @@ export default function App() {
   }, [theme]);
 
   const notify = (message, tone = 'success') => {
-    setToast({ message, tone });
+    setToast({ message: plainMessage(message), tone });
     window.setTimeout(() => setToast(null), 4200);
   };
 
