@@ -35,6 +35,7 @@ const { acceptRepository } = require('../src/versioning/RepoMarker');
 const { googleConfigFor, hasOwnAccount, connectTokenRef } = require('../src/utils/googleAuth');
 const { signInWithGoogle, cancelSignIn } = require('./googleSignIn');
 const { readSession, saveSession, clearSession, deviceIdentity } = require('./session');
+const { accountServiceUrl } = require('./accountService');
 const {
   migrateConfigSecrets,
   sanitizeConfigForRenderer,
@@ -1024,7 +1025,7 @@ function signInRejection(response, body, controlPlaneUrl) {
 // first thing anyone reading the error needs, so the halves are reported apart.
 async function signInToAccount() {
   const config = await loadConfig();
-  const controlPlaneUrl = config.account?.controlPlaneUrl || config.email?.relay?.controlPlaneUrl;
+  const controlPlaneUrl = accountServiceUrl(config);
   if (!controlPlaneUrl) throw new Error('No Backup Genie service address is configured, so sign-in is unavailable.');
   // Reuse the OAuth client that already has the loopback redirect registered.
   const credentials = await new GoogleDriveService(config.googleDrive || {}).loadCredentials();
@@ -1106,7 +1107,7 @@ function registerIpc() {
   });
   ipcMain.handle('session:get', async () => {
     const config = await loadConfig();
-    const serviceUrl = config.account?.controlPlaneUrl || config.email?.relay?.controlPlaneUrl || '';
+    const serviceUrl = accountServiceUrl(config);
     // Sign-in also needs an OAuth client. A build made without one (the client
     // file is git-ignored and injected at release time) would otherwise offer a
     // button that can only fail, so the welcome screen is skipped instead.
