@@ -33,6 +33,7 @@ const { PROGRESS_PREFIX } = require('../src/utils/cliProgress');
 const { statusIconBuffer } = require('./trayIcon');
 const { acceptRepository } = require('../src/versioning/RepoMarker');
 const { googleConfigFor, hasOwnAccount, connectTokenRef } = require('../src/utils/googleAuth');
+const { googleAccountLookupFailure } = require('../src/utils/googleAuthError');
 const { signInWithGoogle, cancelSignIn } = require('./googleSignIn');
 const { readSession, saveSession, clearSession, deviceIdentity, sessionView } = require('./session');
 const {
@@ -1207,7 +1208,9 @@ function registerIpc() {
         ownAccount: await hasOwnAccount(config, profileName),
       };
     } catch (error) {
-      return null;
+      // null means "no account connected"; anything else is a lookup that
+      // failed and says why. See googleAccountLookupFailure.
+      return googleAccountLookupFailure(error);
     }
   });
   ipcMain.handle('logs:get', async (_event, limit) => readLogTail(limit));
