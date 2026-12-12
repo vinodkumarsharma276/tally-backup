@@ -36,6 +36,7 @@ const { googleConfigFor, hasOwnAccount, connectTokenRef } = require('../src/util
 const { googleAccountLookupFailure } = require('../src/utils/googleAuthError');
 const { signInWithGoogle, cancelSignIn } = require('./googleSignIn');
 const { readSession, saveSession, clearSession, deviceIdentity, sessionView } = require('./session');
+const { accountServiceUrl } = require('./accountService');
 const {
   migrateConfigSecrets,
   sanitizeConfigForRenderer,
@@ -1025,7 +1026,7 @@ function signInRejection(response, body, controlPlaneUrl) {
 // first thing anyone reading the error needs, so the halves are reported apart.
 async function signInToAccount() {
   const config = await loadConfig();
-  const controlPlaneUrl = config.account?.controlPlaneUrl || config.email?.relay?.controlPlaneUrl;
+  const controlPlaneUrl = accountServiceUrl(config);
   if (!controlPlaneUrl) throw new Error('No Backup Genie service address is configured, so sign-in is unavailable.');
   // Reuse the OAuth client that already has the loopback redirect registered.
   const credentials = await new GoogleDriveService(config.googleDrive || {}).loadCredentials();
@@ -1062,7 +1063,9 @@ async function signInToAccount() {
 // therefore left the app wide open with nobody signed in.
 async function describeSession(record) {
   const config = await loadConfig();
-  const serviceUrl = config.account?.controlPlaneUrl || config.email?.relay?.controlPlaneUrl || '';
+  // The report-email relay is not an account service, even on the deployment
+  // where the two happen to be the same host: see desktop/accountService.js.
+  const serviceUrl = accountServiceUrl(config);
   // Sign-in also needs an OAuth client. A build made without one (the client
   // file is git-ignored and injected at release time) would otherwise offer a
   // button that can only fail, so the welcome screen is skipped instead.
