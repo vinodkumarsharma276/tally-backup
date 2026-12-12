@@ -34,7 +34,7 @@ const { statusIconBuffer } = require('./trayIcon');
 const { acceptRepository } = require('../src/versioning/RepoMarker');
 const { googleConfigFor, hasOwnAccount, connectTokenRef } = require('../src/utils/googleAuth');
 const { signInWithGoogle, cancelSignIn } = require('./googleSignIn');
-const { readSession, saveSession, clearSession, deviceIdentity } = require('./session');
+const { readSession, saveSession, clearSession, deviceIdentity, sessionView } = require('./session');
 const { accountServiceUrl } = require('./accountService');
 const {
   migrateConfigSecrets,
@@ -1054,6 +1054,26 @@ async function signInToAccount() {
   return saveSession({ token: body.token, user: body.user });
 }
 
+// Every answer to a session question carries the same shape, because the
+// renderer replaces its whole session object with whatever it is handed.
+// Signing in and out used to reply with the bare record -- no `signInAvailable`
+// -- which left the sign-in gate unable to tell "there is no account yet" from
+// "an account cannot be had here", and it chose the second. Signing out
+// therefore left the app wide open with nobody signed in.
+async function describeSession(record) {
+  const config = await loadConfig();
+  // The report-email relay is not an account service, even on the deployment
+  // where the two happen to be the same host: see desktop/accountService.js.
+  const serviceUrl = accountServiceUrl(config);
+  // Sign-in also needs an OAuth client. A build made without one (the client
+  // file is git-ignored and injected at release time) would otherwise offer a
+  // button that can only fail, so the welcome screen is skipped instead.
+  return sessionView(record || (await readSession()), {
+    serviceUrl,
+    hasOAuthClient: await hasOAuthClient(config),
+  });
+}
+
 function registerIpc() {
   ipcMain.handle('config:get', async () => ({ config: await loadConfigForRenderer(), path: configPath() }));
   ipcMain.handle('config:save', async (_event, config) => {
@@ -1105,25 +1125,14 @@ function registerIpc() {
     appendDesktopLog(`Verify '${profileName}': ${result.ok ? 'OK' : `${result.missingChunks} missing chunk(s)`}.`);
     return { storageLabel, ...result };
   });
-  ipcMain.handle('session:get', async () => {
-    const config = await loadConfig();
-    const serviceUrl = accountServiceUrl(config);
-    // Sign-in also needs an OAuth client. A build made without one (the client
-    // file is git-ignored and injected at release time) would otherwise offer a
-    // button that can only fail, so the welcome screen is skipped instead.
-    return {
-      ...(await readSession()),
-      serviceUrl,
-      signInAvailable: !!serviceUrl && (await hasOAuthClient(config)),
-    };
-  });
+  ipcMain.handle('session:get', async () => describeSession());
   ipcMain.handle('session:sign-out', async () => {
     appendDesktopLog('Signed out of Backup Genie account.');
-    return clearSession();
+    return describeSession(await clearSession());
   });
   ipcMain.handle('session:sign-in', async () => {
     try {
-      return await signInToAccount();
+      return await describeSession(await signInToAccount());
     } catch (error) {
       // A sign-in failure used to reach the main process's stderr and nowhere
       // else, so the one step that depends on a remote service left nothing to
