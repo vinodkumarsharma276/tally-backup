@@ -37,6 +37,23 @@ async function deviceIdentity(appVersion) {
   return { id: record.id, name: os.hostname(), platform: process.platform, appVersion };
 }
 
+/**
+ * The single shape every session answer takes.
+ *
+ * The renderer replaces its whole session object with whatever the main process
+ * hands back, so a reply that omits `signInAvailable` does not merely lose a
+ * field: it reads as `false`, which the sign-in gate takes to mean "an account
+ * cannot be had on this install" rather than "nobody is signed in". Signing out
+ * used to reply with the bare record, and so left the app open to no one.
+ */
+function sessionView(record, { serviceUrl = '', hasOAuthClient = false } = {}) {
+  return {
+    ...(record || { signedIn: false, user: null }),
+    serviceUrl,
+    signInAvailable: !!serviceUrl && !!hasOAuthClient,
+  };
+}
+
 async function readSession() {
   const cached = await fs.readJson(sessionFile()).catch(() => null);
   if (!cached || !cached.user) return { signedIn: false, user: null };
@@ -60,4 +77,4 @@ async function sessionToken() {
   return getSecret(TOKEN_ACCOUNT, { required: false });
 }
 
-module.exports = { readSession, saveSession, clearSession, sessionToken, deviceIdentity };
+module.exports = { readSession, saveSession, clearSession, sessionToken, deviceIdentity, sessionView };
