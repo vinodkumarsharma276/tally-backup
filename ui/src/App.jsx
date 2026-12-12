@@ -368,6 +368,17 @@ function addFolder(list) {
 function Sources({ config, setConfig, chooseDirectory, googleAccount, notify, openFolder, onRestore, dirty, saving, onSave }) {
   const [snapshotOptions, setSnapshotOptions] = useState({});
   const [loadingSnapshots, setLoadingSnapshots] = useState('');
+  // Which source is open in the full-width editor, or null for the list. The
+  // form is long enough that keeping every source expanded put the hundredth
+  // one an unreasonable scroll away from the first.
+  const [editing, setEditing] = useState(null);
+  // Moving between the list and the editor replaces the page, so it starts at
+  // the top. Without this, editing the fiftieth source opened its form already
+  // scrolled halfway down, at whatever offset the list happened to be at.
+  useEffect(() => {
+    const scroller = document.querySelector('.content');
+    if (scroller) scroller.scrollTop = 0;
+  }, [editing]);
   const loadSnapshots = async (index, source) => {
     if (!source.storageProfile) {
       notify('Choose a storage profile first.', 'error');
@@ -404,25 +415,111 @@ function Sources({ config, setConfig, chooseDirectory, googleAccount, notify, op
     ...current,
     backup: { ...current.backup, sources: current.backup.sources.filter((_, i) => i !== index) },
   }));
-  const add = () => setConfig((current) => ({
-    ...current,
-    backup: {
-      ...current.backup,
-      sources: [{
-        name: `Source ${current.backup.sources.length + 1}`,
-        enabled: true,
-        operation: 'backup',
-        sourcePath: '',
-        storageProfile: profiles[0] || '',
-      }, ...current.backup.sources],
-    },
-  }));
+  // A new source is prepended, so it is always index 0; opening the editor on
+  // it is the point of the button, rather than leaving a blank card to find.
+  const add = () => {
+    setConfig((current) => ({
+      ...current,
+      backup: {
+        ...current.backup,
+        sources: [{
+          name: `Source ${current.backup.sources.length + 1}`,
+          enabled: true,
+          operation: 'backup',
+          sourcePath: '',
+          storageProfile: profiles[0] || '',
+        }, ...current.backup.sources],
+      },
+    }));
+    setEditing(0);
+  };
 
   return (
     <div className="page-stack">
-      <div className="page-title-row"><div><span className="eyebrow">Data jobs</span><h2>Backup &amp; restore sources</h2><p>Choose what to protect, where to store it, and when restores should run.</p></div><div className="section-heading-actions"><SaveBar dirty={dirty} saving={saving} onSave={onSave} /><Button onClick={add}>+ Add source</Button></div></div>
-      <div className="source-grid card-grid">
-      {sources.map((source, index) => (
+      <div className="page-title-row">
+        <div>
+          {editing === null ? (
+            <>
+              <span className="eyebrow">Data jobs</span>
+              <h2>Backup &amp; restore sources</h2>
+              <p>Choose what to protect, where to store it, and when restores should run.</p>
+            </>
+          ) : (
+            <>
+              {/* The only way back, so it is a line of its own rather than a
+                  word tucked beside the eyebrow. */}
+              <button type="button" className="back-link" onClick={() => setEditing(null)}>
+                <span aria-hidden="true">←</span> All sources
+              </button>
+              <h2>{sources[editing]?.name || 'Unnamed source'}</h2>
+              <p>Changes are kept as you type. Save and close returns you to the list.</p>
+            </>
+          )}
+        </div>
+        <div className="section-heading-actions">
+          <SaveBar dirty={dirty} saving={saving} onSave={onSave} />
+          {editing === null && <Button onClick={add}>+ Add source</Button>}
+        </div>
+      </div>
+      {editing === null ? (
+        <div className="source-list">
+          {sources.length === 0 && (
+            <div className="source-empty">
+              <strong>Nothing is being backed up yet.</strong>
+              <span>Add a source to choose a folder to protect and where its backups should go.</span>
+              <Button onClick={add}>+ Add source</Button>
+            </div>
+          )}
+          {sources.map((source, index) => {
+            const isBackup = source.operation === 'backup';
+            const destinations = destinationsOf(source);
+            const folders = folderEntries(source).filter((entry) => entry.path);
+            const from = isBackup
+              ? (folders.length > 1 ? `${folders.length} folders` : folders[0]?.path || 'No folder chosen')
+              : (source.storageProfile || 'No storage chosen');
+            const to = isBackup
+              ? (destinations.length ? destinations.join(', ') : 'No destination')
+              : (source.sourcePath || 'No folder chosen');
+            return (
+              <article
+                className={cx('card', 'source-row', source.enabled === false && 'is-off')}
+                key={`source-${index}`}
+              >
+                <div className={cx('source-badge', source.operation)}>{isBackup ? '↑' : '↓'}</div>
+                <div className="source-row-main">
+                  <h3>{source.name || 'Unnamed source'}</h3>
+                  {/* One line, and the same shape for both directions: what is
+                      read, then where it is written. */}
+                  <span className="source-row-route" title={`${from} → ${to}`}>
+                    <span className="route-end">{from}</span>
+                    <span className="route-arrow">→</span>
+                    <span className="route-end">{to}</span>
+                  </span>
+                </div>
+                <div className="source-row-tags">
+                  {!isBackup && <span className="tag tag-restore">Restore</span>}
+                  {source.enabled === false && <span className="tag">Paused</span>}
+                </div>
+                <div className="source-row-actions">
+                  <label className="toggle" title={source.enabled !== false ? 'Enabled' : 'Paused'}>
+                    <input
+                      type="checkbox"
+                      checked={source.enabled !== false}
+                      onChange={(event) => update(index, { enabled: event.target.checked })}
+                    />
+                    <span />
+                  </label>
+                  <Button variant="secondary" onClick={() => setEditing(index)}>Edit</Button>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      ) : (
+      <div className="source-editor-wrap">
+      {[sources[editing]].filter(Boolean).map((source) => {
+        const index = editing;
+        return (
         <article className="card source-editor" key={`source-${index}`}>
           <div className="source-editor-head">
             <div className={cx('source-badge', source.operation)}>{source.operation === 'backup' ? '↑' : '↓'}</div>
@@ -656,15 +753,24 @@ function Sources({ config, setConfig, chooseDirectory, googleAccount, notify, op
               <label className="check-row"><input type="checkbox" checked={source.restore?.cleanDest === true} onChange={(event) => update(index, { restore: { ...source.restore, cleanDest: event.target.checked } })} /><span>Clear destination before restoring</span></label>
             </div>
           )}
-          <div className="card-footer">
+          <div className="card-footer source-editor-footer">
             {source.operation === 'backup' && source.mode !== 'mirror' && destinationsOf(source).length > 0 && (
               <Button variant="secondary" onClick={() => onRestore(source)}>Restore this backup…</Button>
             )}
-            <Button variant="danger-ghost" onClick={() => remove(index)}>Remove source</Button>
+            <Button
+              variant="danger-ghost"
+              onClick={() => { remove(index); setEditing(null); }}
+            >Remove source</Button>
+            <div className="source-editor-commit">
+              <Button variant="secondary" onClick={() => setEditing(null)}>Cancel</Button>
+              <Button busy={saving} onClick={async () => { await onSave(); setEditing(null); }}>Save and close</Button>
+            </div>
           </div>
         </article>
-      ))}
+        );
+      })}
       </div>
+      )}
     </div>
   );
 }
