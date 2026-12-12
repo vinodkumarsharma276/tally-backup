@@ -357,3 +357,11 @@ main { min-width:0; overflow:hidden; }.topbar { height:80px; padding:0 36px; bor
 .wizard-step-body>.eyebrow{color:#4fd7a6}
 @media(max-width:820px){.wizard{grid-template-columns:1fr}.wizard-sidebar{display:none}.wizard-choice-grid,.wizard-summary{grid-template-columns:1fr}}
 ::-webkit-scrollbar{width:9px;height:9px}::-webkit-scrollbar-track{background:#071018}::-webkit-scrollbar-thumb{background:#20343f;border-radius:10px;border:2px solid #071018}
+
+/* A lookup that failed, as distinct from a credential that was never stored.
+   Amber rather than red: the account itself may be fine, and in the case that
+   prompted this -- the Drive API switched off on the Google project -- it was. */
+.credential-note.credential-error{color:#f4bd5b;background:rgba(244,189,91,.07)}
+.credential-note.credential-error>span{background:#6b4e16;color:#ffd98a}
+[data-theme='light'] .credential-note.credential-error{background:rgba(214,146,10,.1);color:#9a6a05}
+[data-theme='light'] .credential-note.credential-error>span{background:#d6920a;color:#ffffff}

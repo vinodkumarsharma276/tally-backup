@@ -932,6 +932,13 @@ function Storage({ config, setConfig, chooseDirectory, testStorage, verifyStorag
             </dl>
             {/* Once the account is in place the pill and the Account fact say so,
                 so the note is kept for the state that still needs an action. */}
+            {/* A lookup that failed is not the same as an account that was never
+                connected, and saying nothing made the two look identical: the
+                button reverted to "Connect Google" moments after sign-in had
+                worked, with the reason nowhere on screen. */}
+            {googleAccounts[name]?.error && (
+              <div className="credential-note credential-error"><span>!</span>{googleAccounts[name].error}</div>
+            )}
             {credentialsReady ? (
               <div className="credential-note credential-stored"><span>✓</span>Authorization is stored in the operating system credential vault.</div>
             ) : profile.type === 'google_drive' ? (

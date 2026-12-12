@@ -61,4 +61,21 @@ function describeGoogleAuthFault(fault) {
   );
 }
 
-module.exports = { googleAuthFault, describeGoogleAuthFault };
+// "Not connected yet" is the ordinary state of a profile nobody has authorised,
+// not a failure worth reporting. Every other error means the lookup failed while
+// the account may be connected perfectly well -- the Drive API switched off on
+// the project, an expired authorisation, no network. Reporting those as "no
+// account" is what sent the Connect Google button back to its unconnected state
+// seconds after signing in had worked, with the reason reaching nobody.
+const NOT_CONNECTED = /not connected yet/i;
+
+function googleAccountLookupFailure(error) {
+  if (!error) return null;
+  if (NOT_CONNECTED.test(error.message || '')) return null;
+  const fault = googleAuthFault(error);
+  return {
+    error: (fault && describeGoogleAuthFault(fault)) || error.message || 'Google Drive could not be reached.',
+  };
+}
+
+module.exports = { googleAuthFault, describeGoogleAuthFault, googleAccountLookupFailure };
