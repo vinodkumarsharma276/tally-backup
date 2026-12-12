@@ -2,6 +2,7 @@ const { google } = require('googleapis');
 const fs = require('fs-extra');
 const path = require('path');
 const logger = require('./utils/logger');
+const { googleAuthFault, describeGoogleAuthFault } = require('./utils/googleAuthError');
 const {
     isSecretRef,
     getSecret,
@@ -740,39 +741,47 @@ class GoogleDriveService {
     }
 
     /**
-     * Check if token is expired and handle refresh
+     * Clear the stored authorisation, wherever this profile keeps it.
+     */
+    async clearStoredToken() {
+        if (isSecretRef(this.config.tokenPath)) return deleteSecret(this.config.tokenPath);
+        const tokenPath = path.resolve(this.config.tokenPath);
+        if (await fs.pathExists(tokenPath)) await fs.remove(tokenPath);
+        return undefined;
+    }
+
+    /**
+     * Turn a refused authorisation into a sentence and throw it. Returns false
+     * for anything that is not an authorisation failure, so callers carry on
+     * handling their own errors.
+     *
+     * A refused authorisation is cleared on the way past. Keeping it is what
+     * let a dead token pass for a live one: loadToken only asks whether a token
+     * is stored, so the next attempt sailed past the "not connected" message
+     * and failed again on the first real request.
+     */
+    async handleAuthFailure(error) {
+        const fault = googleAuthFault(error);
+        if (!fault) return false;
+
+        if (fault === 'client') {
+            // Clearing would cost the user their authorisation and fix nothing:
+            // the next attempt would present the same rejected client.
+            logger.error('Google refused the application OAuth client; reconnecting cannot fix this.');
+            throw new Error(describeGoogleAuthFault(fault));
+        }
+
+        logger.warn('Google refused the saved authorisation; clearing it so the app asks for a new one.');
+        await this.clearStoredToken();
+        throw new Error(describeGoogleAuthFault(fault));
+    }
+
+    /**
+     * Kept for callers that ask the older question. An authorisation failure now
+     * throws a sentence of its own, so a true return is unreachable.
      */
     async handleTokenExpiry(error) {
-        if (error.message && (error.message.includes('invalid_grant') || error.message.includes('Token has been expired'))) {
-            logger.warn('Authentication token has expired. Requesting new authentication...');
-            
-            // Clear the expired token
-            if (isSecretRef(this.config.tokenPath)) await deleteSecret(this.config.tokenPath);
-            else {
-                const tokenPath = path.resolve(this.config.tokenPath);
-                if (await fs.pathExists(tokenPath)) await fs.remove(tokenPath);
-            }
-            
-            // Request new token
-            await this.getNewToken();
-            return true;
-        }
-        
-        if (error.code === 401 || error.status === 401) {
-            logger.warn('Authentication failed. Token may be expired or invalid.');
-            
-            // Clear the token and request new one
-            if (isSecretRef(this.config.tokenPath)) await deleteSecret(this.config.tokenPath);
-            else {
-                const tokenPath = path.resolve(this.config.tokenPath);
-                if (await fs.pathExists(tokenPath)) await fs.remove(tokenPath);
-            }
-            
-            await this.getNewToken();
-            return true;
-        }
-        
-        return false;
+        return this.handleAuthFailure(error);
     }
 
     /**
@@ -784,14 +793,9 @@ class GoogleDriveService {
         } catch (error) {
             logger.error(`API call failed${context ? ` (${context})` : ''}: ${error.message}`);
             
-            // Check if this is a token expiry error
-            const wasTokenExpired = await this.handleTokenExpiry(error);
-            if (wasTokenExpired) {
-                // Token was expired and we've requested a new one
-                // Don't retry automatically - let the user re-authenticate
-                throw new Error('Authentication token expired. Please run setup-auth.js to re-authenticate.');
-            }
-            
+            // Throws a sentence of its own when the authorisation is at fault.
+            await this.handleAuthFailure(error);
+
             // Re-throw other errors
             throw error;
         }
@@ -824,7 +828,12 @@ class GoogleDriveService {
                         continue;
                     }
                 }
-                
+
+                // The Drive operations are split between this wrapper and
+                // executeWithRetry, so without this an operation's error
+                // message depended on which one it happened to be written with.
+                await this.handleAuthFailure(error);
+
                 throw error;
             }
         }
