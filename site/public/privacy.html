@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#071018" />
+    <title>Privacy Policy — Backup Genie by Udgam AI</title>
+    <meta name="description" content="What Backup Genie does with your data: it runs on your computer, backs up to storage you control, and sends us nothing you have not asked it to." />
+    <link rel="canonical" href="https://vinodkumarsharma276.github.io/tally-backup/privacy.html" />
+    <style>
+        /* Palette mirrors the site and the app so the three feel like one product. */
+        :root {
+            color-scheme: dark;
+            --bg: #071018;
+            --panel: #0d1922;
+            --line: #1c2f3a;
+            --text: #e8f0f5;
+            --muted: #8297a6;
+            --green: #3ddc97;
+            --blue: #5ba7ff;
+            font-family: 'DM Sans', system-ui, -apple-system, Segoe UI, sans-serif;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.65;
+            font-size: 16px;
+        }
+
+        .wrap { max-width: 760px; margin: 0 auto; padding: 56px 22px 90px; }
+
+        a { color: var(--blue); }
+
+        .back { font-size: 14px; color: var(--muted); text-decoration: none; }
+        .back:hover { color: var(--text); }
+
+        h1 { font-size: 34px; line-height: 1.2; margin: 26px 0 6px; letter-spacing: -0.02em; }
+
+        .updated { color: var(--muted); font-size: 14px; margin: 0 0 30px; }
+
+        h2 {
+            font-size: 19px;
+            margin: 36px 0 10px;
+            padding-top: 22px;
+            border-top: 1px solid var(--line);
+            letter-spacing: -0.01em;
+        }
+
+        h3 { font-size: 15px; margin: 22px 0 6px; color: var(--green); }
+
+        p, li { color: #cfdce5; }
+
+        ul { padding-left: 20px; }
+
+        li { margin: 7px 0; }
+
+        .lede {
+            background: var(--panel);
+            border: 1px solid var(--line);
+            border-left: 3px solid var(--green);
+            border-radius: 12px;
+            padding: 18px 20px;
+            margin: 0 0 8px;
+        }
+
+        .lede p { margin: 0; }
+
+        table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 15px; }
+
+        th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+
+        th { color: var(--muted); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; }
+
+        code { background: #0a1620; border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; font-size: 13.5px; color: #a9c4d4; }
+
+        footer { margin-top: 44px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+    </style>
+</head>
+
+<body>
+    <div class="wrap">
+        <a class="back" href="./">&larr; Backup Genie</a>
+        <h1>Privacy Policy</h1>
+        <p class="updated">Backup Genie, a product of Udgam AI · Last updated 12 December 2026</p>
+
+        <div class="lede">
+            <p><strong>The short version.</strong> Backup Genie runs on your computer. It copies the folders you choose
+                into storage that you own and control — your own Google Drive, or a folder on your own disk. Your files
+                are never sent to us, and we do not operate any server that holds them. There is no analytics or
+                tracking of any kind in the application.</p>
+        </div>
+
+        <h2>What runs where</h2>
+        <p>Backup Genie is a desktop application for Windows. Everything it does — reading your folders, splitting files
+            into pieces, finding what has already been stored, scheduling, restoring — happens on your own machine. Its settings and its logs are
+            written to your computer and stay there.</p>
+        <p>When a backup runs, the data leaves your machine only to reach the destination <em>you</em> configured:</p>
+        <ul>
+            <li><strong>Google Drive</strong> — your own Google account.</li>
+            <li><strong>Local folder</strong> — a disk, external drive, or network share you nominate.</li>
+        </ul>
+        <p>To be precise about what that protection is: Backup Genie does not add an encryption layer of its own. Your
+            backups travel over HTTPS, and once in Google Drive they are covered by Google's own encryption at rest. A
+            backup written to a local folder is stored as plainly as any other file on that disk, so put it somewhere
+            you are content to leave it.</p>
+
+        <h2>Your Google account</h2>
+        <p>If you connect Google, the application asks for exactly these permissions and no others:</p>
+        <table>
+            <tr>
+                <th>Permission</th>
+                <th>Why</th>
+            </tr>
+            <tr>
+                <td><code>openid</code>, <code>email</code>, <code>profile</code></td>
+                <td>To sign you in and show which account is connected. We see your email address and the name and
+                    picture on your Google profile.</td>
+            </tr>
+            <tr>
+                <td><code>drive.file</code></td>
+                <td>To write your backups into your Drive. This permission is deliberately the narrowest one Google
+                    offers: it grants access <em>only</em> to files the application itself creates. Backup Genie cannot
+                    see, read, or list any other file in your Drive.</td>
+            </tr>
+        </table>
+        <p>Your Google authorisation is stored in your operating system's credential vault (Windows Credential Manager).
+            It is never transmitted to us. You can withdraw it at any time — in the app under Storage, or from
+            <a href="https://myaccount.google.com/permissions">your Google account permissions page</a>.</p>
+
+        <h3>Limited Use</h3>
+        <p>Backup Genie's use and transfer of information received from Google APIs to any other app will adhere to the
+            <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data
+                Policy</a>, including the Limited Use requirements.</p>
+
+        <h2>What we receive</h2>
+        <p>In the free Starter edition, nothing. The application does not report to us.</p>
+        <p>Udgam AI also offers a hosted plan, which is not in operation at the time of writing. If you were to use it,
+            the application would send us only:</p>
+        <ul>
+            <li><strong>Amounts of data</strong> — the number of bytes stored and uploaded, so a plan's allowance can be
+                counted. No file names, no folder names, no contents.</li>
+            <li><strong>Email reports, if you switch them on</strong> — the recipient address you enter and the report
+                itself, so that it can be sent to you from our address. The report says which backups ran and whether
+                they succeeded.</li>
+        </ul>
+        <p>That is the whole list.</p>
+
+        <h2>What we do not do</h2>
+        <ul>
+            <li>No analytics, telemetry, usage tracking, or crash reporting.</li>
+            <li>No advertising, and no profiling.</li>
+            <li>No selling, renting, or sharing of personal data. There is no third party to share it with.</li>
+            <li>No reading of files outside the folders you select for backup.</li>
+        </ul>
+
+        <h2>Updates</h2>
+        <p>The application checks for new versions by asking GitHub, where its releases are published. That request tells
+            GitHub your IP address and which version you are running, as any web request would; it is handled under
+            <a href="https://docs.github.com/site-policy/privacy-policies/github-privacy-statement">GitHub's privacy
+                statement</a>. It carries no information about you or your backups.</p>
+
+        <h2>Keeping and deleting your data</h2>
+        <p>Your backups live in storage you control, so they last as long as you keep them and are deleted when you
+            delete them — in your Drive, or on your disk. Removing the application does not remove your backups, and
+            deleting your backups does not need our involvement.</p>
+        <p>Your settings and logs live on your computer and go when you uninstall it or delete them yourself.</p>
+
+        <h2>Changes to this policy</h2>
+        <p>If this changes, the revised policy appears on this page with a new date above. Material changes to what the
+            application sends or stores will be described in the release notes for the version that makes them.</p>
+
+        <h2>Contact</h2>
+        <p>Questions about this policy, or about what the application does with your data:
+            <a href="mailto:vinodkumarsharma276@gmail.com">vinodkumarsharma276@gmail.com</a>.</p>
+
+        <footer>Backup Genie is a product of Udgam AI.</footer>
+    </div>
+</body>
+
+</html>
