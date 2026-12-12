@@ -365,3 +365,52 @@ main { min-width:0; overflow:hidden; }.topbar { height:80px; padding:0 36px; bor
 .credential-note.credential-error>span{background:#6b4e16;color:#ffd98a}
 [data-theme='light'] .credential-note.credential-error{background:rgba(214,146,10,.1);color:#9a6a05}
 [data-theme='light'] .credential-note.credential-error>span{background:#d6920a;color:#ffffff}
+
+/* Backup & restore: a list you can scan, and one editor at a time.
+   Every source used to render its whole form, so the page grew by the height
+   of a form per source and the hundredth sat an unreasonable scroll from the
+   first. The list below is one row per source; editing opens that row's form
+   across the full content width. */
+.source-list{display:flex;flex-direction:column;gap:9px}
+.source-list>.card{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:15px;padding:13px 17px}
+.source-row .source-badge{width:32px;height:32px;border-radius:9px;font-size:15px}
+.source-row-main{min-width:0}
+.source-row-main h3{font-size:12px;margin:0}
+.source-row-route{display:flex;align-items:center;gap:7px;margin-top:3px;font-size:9px;color:#6e8491;min-width:0}
+/* The route reads as one phrase -- source, arrow, destination -- so the ends
+   shrink to their content and sit together. Spreading them across the row put
+   the destination beside the toggle, where it read as a separate fact. */
+.route-end{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 auto;min-width:0}
+.source-row-route{max-width:100%}
+.route-arrow{flex:none;color:#3d5664}
+.source-row-tags{display:flex;gap:6px;flex:none}
+.tag{font-size:8px;letter-spacing:.06em;text-transform:uppercase;padding:3px 7px;border-radius:5px;background:#162630;color:#7d93a1}
+.tag-restore{background:rgba(96,165,250,.12);color:#7fb4f7}
+.source-row-actions{display:flex;align-items:center;gap:11px;flex:none}
+.source-row.is-off{opacity:.5}
+.source-row.is-off:hover{opacity:.78}
+
+.source-empty{display:flex;flex-direction:column;align-items:flex-start;gap:9px;border:1px dashed #243744;border-radius:15px;padding:28px}
+.source-empty strong{font-size:12px}
+.source-empty span{font-size:10px;color:#6e8491;max-width:46ch}
+.source-empty .button{margin-top:5px}
+
+/* The editor is the whole content area: the form has three columns of fields
+   and a destination list, and squeezing it into a card-grid column was what
+   made it so tall in the first place. */
+.source-editor-wrap{display:block}
+.source-editor-wrap>.card{max-width:none}
+.source-editor-footer{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.source-editor-commit{margin-left:auto;display:flex;gap:9px}
+.back-link{display:flex;align-items:center;gap:6px;background:none;border:0;padding:0;margin-bottom:9px;color:#6e8491;font:inherit;font-size:10px;letter-spacing:.02em;cursor:pointer}
+.back-link span{font-size:12px;line-height:1}
+.back-link:hover{color:#9db2bf}
+
+[data-theme='light'] .source-row-route{color:#5c6f7d}
+[data-theme='light'] .route-arrow{color:#a9bcc8}
+[data-theme='light'] .tag{background:#eaf0f4;color:#5c6f7d}
+[data-theme='light'] .tag-restore{background:rgba(37,99,235,.1);color:#2563eb}
+[data-theme='light'] .source-empty{border-color:#d4dfe7}
+[data-theme='light'] .source-empty span{color:#5c6f7d}
+[data-theme='light'] .back-link{color:#5c6f7d}
+[data-theme='light'] .back-link:hover{color:#2b3b45}
