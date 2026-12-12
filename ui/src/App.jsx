@@ -939,6 +939,14 @@ function Storage({ config, setConfig, chooseDirectory, testStorage, verifyStorag
             ) : profile.type === 'local' ? null : (
               <div className="credential-note"><span>○</span>Enter credentials and save to move them into secure OS storage.</div>
             )}
+            {/* Testing, verifying and connecting all write the config before they
+                run, because the main process acts on what is on disk rather than
+                on what is on screen. Said before the click, that is a deliberate
+                save; said nowhere, it turns "Test connection" into a button that
+                quietly makes a half-finished profile permanent. */}
+            {dirty && (
+              <div className="credential-note"><span>!</span>Unsaved changes. Testing, verifying or connecting saves them first.</div>
+            )}
             <div className="card-footer storage-actions">
               <Button variant="danger-ghost" onClick={() => removeProfile(name)}>Remove</Button>
               <Button variant="secondary" busy={testingProfile === name} disabled={missingProfileFields(profile).length > 0} onClick={() => testStorage(name)}>Test connection</Button>
@@ -1881,6 +1889,14 @@ export default function App() {
     return result;
   };
 
+  // Several actions save the config before they run, because the main process
+  // is handed a profile name and reads what is on disk -- an unsaved profile
+  // cannot be tested, connected or restored from. The save is load-bearing, so
+  // it stays; what changes is that it no longer happens in silence. Every such
+  // action reports it in the same breath as its own result, because a second
+  // toast would simply replace the first.
+  const savedFirst = (saved) => (saved ? 'Saved your changes first. ' : '');
+
   const save = async () => {
     setSaving(true);
     try { const result = await api.saveConfig(config); applySecureSaveResult(result); notify('Configuration saved securely.'); }
@@ -1917,14 +1933,16 @@ export default function App() {
             : `"${source.name}" cannot run: storage "${profileName}" is not finished. Open Storage and complete it.`
         );
       }
-      await persistIfNeeded();
+      const saved = await persistIfNeeded();
+      if (saved) notify('Saved your changes first. Starting the backup…');
       setPage('overview');
       await api.startOperation(sourceName ? { type: 'backup', sourceName } : { type: 'backup' });
     } catch (error) { notify(error.message, 'error'); }
   };
   const startRestore = async (request) => {
     try {
-      await persistIfNeeded();
+      const saved = await persistIfNeeded();
+      if (saved) notify('Saved your changes first. Starting the restore…');
       await api.startOperation({ type: 'restore', ...request });
     } catch (error) { notify(error.message, 'error'); }
   };
@@ -1988,7 +2006,8 @@ export default function App() {
     if (roots.length > 1 && selectedRoots.length === 0) { notify('Choose at least one folder to restore.', 'error'); return; }
     setRestoreDialog(null);
     try {
-      await persistIfNeeded();
+      const saved = await persistIfNeeded();
+      if (saved) notify('Saved your changes first. Starting the restore…');
       setLastRestorePath(destPath);
       setPage('overview');
       await api.startOperation({
@@ -2020,16 +2039,17 @@ export default function App() {
   };
   const startGoogleAuth = async (profileName) => {
     try {
-      await persistIfNeeded();
+      const saved = await persistIfNeeded();
+      if (saved) notify('Saved your changes first. Opening Google sign-in…');
       await api.startOperation({ type: 'auth-google', profileName });
     } catch (error) { notify(error.message, 'error'); }
   };
   const testStorage = async (name) => {
     setTestingProfile(name);
     try {
-      await persistIfNeeded();
+      const saved = await persistIfNeeded();
       const result = await api.testStorage(name);
-      notify(`${storageName(result.profileType)} connection successful.`);
+      notify(`${savedFirst(saved)}${storageName(result.profileType)} connection successful.`);
       if (result.profileType === 'google_drive') refreshGoogleAccount(name);
     } catch (error) { notify(error.message, 'error'); }
     finally { setTestingProfile(''); }
@@ -2037,14 +2057,14 @@ export default function App() {
   const verifyStorage = async (name) => {
     setVerifyingProfile(name);
     try {
-      await persistIfNeeded();
+      const saved = await persistIfNeeded();
       const result = await api.verifyRepository(name);
       notify(
-        result.ok
+        savedFirst(saved) + (result.ok
           ? result.checkedSnapshots
             ? `Verified ${result.checkedSnapshots} restore point(s) — nothing missing.`
             : 'Nothing backed up here yet, so there is nothing to check.'
-          : `${result.missingChunks} piece(s) of data are missing across ${result.damagedSnapshots.length} restore point(s).`,
+          : `${result.missingChunks} piece(s) of data are missing across ${result.damagedSnapshots.length} restore point(s).`),
         result.ok ? 'success' : 'error'
       );
     } catch (error) { notify(error.message, 'error'); }
@@ -2053,7 +2073,10 @@ export default function App() {
   const loadSnapshotsByProfile = async (profileName) => {
     if (!profileName) { setSnapshots([]); setSnapshotsMeta(''); return; }
     try {
-      await persistIfNeeded();
+      // The quietest of them: picking a storage to look through its restore
+      // points reads as browsing, and committed the page's edits.
+      const saved = await persistIfNeeded();
+      if (saved) notify('Saved your changes first.');
       const result = await api.listSnapshotsByProfile(profileName);
       setSnapshots(result.snapshots);
       setSnapshotsMeta(result.storageLabel);
@@ -2071,7 +2094,7 @@ export default function App() {
   const installUpdate = () => api.installUpdate();
   const testEmail = async () => {
     setEmailTesting(true);
-    try { await persistIfNeeded(); await api.testEmail(); notify('Test email sent.'); }
+    try { const saved = await persistIfNeeded(); await api.testEmail(); notify(`${savedFirst(saved)}Test email sent.`); }
     catch (error) { notify(error.message, 'error'); }
     finally { setEmailTesting(false); }
   };
