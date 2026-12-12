@@ -379,6 +379,8 @@ function Sources({ config, setConfig, chooseDirectory, googleAccount, notify, op
     const scroller = document.querySelector('.content');
     if (scroller) scroller.scrollTop = 0;
   }, [editing]);
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState('all');
   const loadSnapshots = async (index, source) => {
     if (!source.storageProfile) {
       notify('Choose a storage profile first.', 'error');
@@ -431,8 +433,34 @@ function Sources({ config, setConfig, chooseDirectory, googleAccount, notify, op
         }, ...current.backup.sources],
       },
     }));
+    // A search or filter left over from before would hide the new source the
+    // moment you came back to the list, which looks like the add failed.
+    setQuery('');
+    setFilter('all');
     setEditing(0);
   };
+
+  // Filtering changes which rows are drawn, never what they point at: each row
+  // keeps the index it has in config.backup.sources, because that index is what
+  // update(), remove() and the editor are handed. Renumbering by position would
+  // quietly edit a different source than the one on screen.
+  const needle = query.trim().toLowerCase();
+  const visible = sources
+    .map((source, index) => ({ source, index }))
+    .filter(({ source }) => {
+      if (filter === 'backup' && source.operation !== 'backup') return false;
+      if (filter === 'restore' && source.operation !== 'restore') return false;
+      if (filter === 'paused' && source.enabled !== false) return false;
+      if (!needle) return true;
+      const haystack = [
+        source.name,
+        source.sourcePath,
+        ...folderEntries(source).flatMap((entry) => [entry.path, entry.label]),
+        ...destinationsOf(source),
+      ];
+      return haystack.some((part) => String(part || '').toLowerCase().includes(needle));
+    });
+  const filtering = needle !== '' || filter !== 'all';
 
   return (
     <div className="page-stack">
@@ -463,6 +491,36 @@ function Sources({ config, setConfig, chooseDirectory, googleAccount, notify, op
       </div>
       {editing === null ? (
         <div className="source-list">
+          {sources.length > 0 && (
+            <div className="source-toolbar">
+              <div className="source-search">
+                <span aria-hidden="true">⌕</span>
+                <input
+                  type="search"
+                  value={query}
+                  placeholder="Search by name, folder or destination"
+                  aria-label="Search sources"
+                  onChange={(event) => setQuery(event.target.value)}
+                />
+              </div>
+              <div className="source-filters" role="group" aria-label="Filter sources">
+                {[['all', 'All'], ['backup', 'Backups'], ['restore', 'Restores'], ['paused', 'Paused']].map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className={cx('filter-chip', filter === value && 'is-on')}
+                    aria-pressed={filter === value}
+                    onClick={() => setFilter(value)}
+                  >{label}</button>
+                ))}
+              </div>
+              {/* The count is the answer to "did my search miss something?", so
+                  it says what is hidden rather than only what is shown. */}
+              <span className="source-count">
+                {filtering ? `${visible.length} of ${sources.length}` : `${sources.length} source${sources.length === 1 ? '' : 's'}`}
+              </span>
+            </div>
+          )}
           {sources.length === 0 && (
             <div className="source-empty">
               <strong>Nothing is being backed up yet.</strong>
@@ -470,7 +528,19 @@ function Sources({ config, setConfig, chooseDirectory, googleAccount, notify, op
               <Button onClick={add}>+ Add source</Button>
             </div>
           )}
-          {sources.map((source, index) => {
+          {sources.length > 0 && visible.length === 0 && (
+            <div className="source-empty">
+              <strong>No source matches that.</strong>
+              <span>
+                {needle ? `Nothing with “${query.trim()}” in its name, folders or destination` : 'Nothing in this group'}
+                {filter !== 'all' ? ' among the current filter.' : '.'}
+              </span>
+              {/* It clears the filter as well as the text, so it does not
+                  promise only half of what it does. */}
+              <Button variant="secondary" onClick={() => { setQuery(''); setFilter('all'); }}>Show all sources</Button>
+            </div>
+          )}
+          {visible.map(({ source, index }) => {
             const isBackup = source.operation === 'backup';
             const destinations = destinationsOf(source);
             const folders = folderEntries(source).filter((entry) => entry.path);
