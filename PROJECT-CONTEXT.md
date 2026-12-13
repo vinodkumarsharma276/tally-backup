@@ -135,6 +135,14 @@ copy, links and numbers live in `site/src/content.js` — edit that file, not th
     `config/config_test.json`.
 12. **`main` takes no direct pushes.** Ship through a PR; CI must pass. Releases are cut
     by tagging a merged version bump ([RELEASING.md](RELEASING.md)).
+13. **Telemetry is opt-in and allow-listed.** Nothing is recorded until
+    `config.telemetry.enabled === true`. Every event and field is declared in `EVENTS` in
+    `desktop/telemetry.js`; no field takes free text, so paths, source names, emails and
+    hostnames cannot be sent even by mistake, and errors go out as a category only. A new
+    event means a new `EVENTS` entry **and** a line in `site/public/privacy.html`, which
+    lists what is sent. `test/telemetry.test.js` offers private data to every field.
+    Events queue in `data/telemetry-queue.jsonl` and go to PostHog (`shared/telemetry.json`
+    holds the write-only key); the sink is swappable for the control plane later.
 
 ---
 

@@ -1294,6 +1294,9 @@ function Settings({ config, setConfig, testEmail, emailTesting, schedulerState, 
       )}
       <div className="form-grid"><Field label="Default recipients" value={email.to || ''} onChange={(event) => updateEmail({ to: event.target.value })} hint="Used when a backup source sets no recipients of its own. Separate several with commas." /><Field label="Subject" value={email.subject || ''} onChange={(event) => updateEmail({ subject: event.target.value })} /></div>
       <div className="card-footer"><Button variant="secondary" busy={emailTesting} onClick={testEmail}>Send test email</Button></div></section>
+    {systemInfo?.telemetryAvailable && <section className="card"><div className="section-heading"><div><span className="eyebrow">Privacy</span><h3>Anonymous usage data</h3></div><label className="toggle"><input type="checkbox" checked={config.telemetry?.enabled === true} onChange={(event) => setConfig((current) => ({ ...current, telemetry: { ...current.telemetry, enabled: event.target.checked, decidedAt: new Date().toISOString() } }))} /><span /></label></div>
+      <p className="telemetry-explainer">When this is on, Backup Genie tells us whether backups and restores succeed, roughly how large and how long they are, which version you run, and when the app crashes. It never sends file names, folder names, file contents, your email address or your computer's name. Turning it off deletes anything not yet sent. The full list is in our privacy policy.</p>
+    </section>}
     <section className="card"><div className="section-heading"><div><span className="eyebrow">Maintenance</span><h3>Updates</h3></div><Pill tone={updateState?.status === 'downloaded' ? 'success' : updateState?.status === 'error' ? 'warn' : 'neutral'}>{({ idle: 'Up to date', none: 'Up to date', checking: 'Checking…', available: 'Downloading', downloading: 'Downloading', downloaded: 'Ready to install', error: 'Check failed', unsupported: 'Installed app only' }[updateState?.status] || 'Up to date')}</Pill></div>
       <div className="preference-list">
         <div className="preference-row"><div><strong>Current version</strong><span>Backup Genie {systemInfo?.version || ''}</span></div>{updateState?.status === 'downloaded' ? <Button variant="primary" onClick={installUpdate}>Restart to update</Button> : <Button variant="secondary" busy={updateState?.status === 'checking'} onClick={checkForUpdates}>Check for updates</Button>}</div>
@@ -2070,6 +2073,18 @@ export default function App() {
     catch (error) { notify(error.message, 'error'); }
     finally { setSaving(false); }
   };
+  // The first-run question. Saved on its own, so it neither saves nor discards
+  // other unsaved edits.
+  const decideTelemetry = async (enabled) => {
+    try {
+      const telemetry = await api.setTelemetryConsent(enabled);
+      if (!dirty) initialConfigLoaded.current = false;
+      setConfig((current) => ({ ...current, telemetry }));
+      notify(enabled ? 'Thank you. You can turn this off at any time in Settings.' : 'Nothing will be shared. You can change this in Settings.');
+    } catch (error) {
+      notify(error.message, 'error');
+    }
+  };
   const chooseDirectory = (defaultPath) => api.chooseDirectory({ defaultPath });
   const openFolder = async (targetPath) => {
     if (!targetPath) {
@@ -2346,6 +2361,17 @@ export default function App() {
                   : `Version ${updateState.version} is available and downloading.`}
             </div>
             {updateState.status === 'downloaded' && <Button variant="primary" onClick={installUpdate}>Restart to update</Button>}
+          </div>
+        )}
+        {systemInfo?.telemetryAvailable && config && config.telemetry?.enabled === undefined && !showWizard && (
+          <div className="update-banner telemetry-banner">
+            <span className="update-dot" />
+            <div className="update-banner-text">
+              <strong>Help improve Backup Genie?</strong> Share anonymous data on whether backups succeed, how long they take, and crashes.
+              Never file or folder names, contents, or your email.
+            </div>
+            <Button variant="secondary" onClick={() => decideTelemetry(false)}>No thanks</Button>
+            <Button variant="primary" onClick={() => decideTelemetry(true)}>Share anonymous data</Button>
           </div>
         )}
         <div className="content">{content}</div>

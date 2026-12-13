@@ -139,6 +139,7 @@
     "files": [
       "desktop/**/*",
       "shared/edition.json",
+      "shared/telemetry.json",
       "build/icon.png",
       "build/icon.ico",
       "assets/branding/tray-*.png",

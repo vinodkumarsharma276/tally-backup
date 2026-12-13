@@ -1,0 +1,5 @@
+{
+  "provider": "posthog",
+  "host": "https://eu.i.posthog.com",
+  "apiKey": ""
+}

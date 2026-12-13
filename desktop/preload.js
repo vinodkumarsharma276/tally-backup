@@ -36,6 +36,7 @@ contextBridge.exposeInMainWorld('tallyDesktop', {
   getUpdateStatus: () => ipcRenderer.invoke('update:status'),
   checkForUpdates: () => ipcRenderer.invoke('update:check'),
   installUpdate: () => ipcRenderer.invoke('update:install'),
+  setTelemetryConsent: (enabled) => ipcRenderer.invoke('telemetry:set-consent', enabled),
   onProgress: (callback) => subscribe('operation:progress', callback),
   onOperationLog: (callback) => subscribe('operation:log', callback),
   onOperationState: (callback) => subscribe('operation:state', callback),

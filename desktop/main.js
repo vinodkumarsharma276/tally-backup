@@ -43,6 +43,7 @@ const {
   secureConfigFromRenderer,
 } = require('../src/utils/ConfigSecrets');
 const { autoUpdater } = require('electron-updater');
+const telemetryLib = require('./telemetry');
 // Already loaded through GoogleDriveService; required here so desktop-side
 // failures can reach the rotating log the in-app Logs page reads.
 const logger = require('../src/utils/logger');
@@ -66,6 +67,11 @@ let trayResetTimer = null;
 let closeHintShown = false;
 // Missed runs found at startup/resume, dispatched one at a time.
 let pendingCatchUps = [];
+// Opt-in usage telemetry; see desktop/telemetry.js for what it may send.
+let telemetry = null;
+// The last line a running operation wrote to stderr. Only its category ever
+// leaves the machine (see telemetryLib.classifyError).
+let lastOperationError = null;
 
 const START_HIDDEN = process.argv.includes('--hidden');
 // Schedules follow this machine unless the config names a zone.
@@ -179,6 +185,8 @@ async function saveConfig(submittedConfig) {
   const secured = await secureConfigFromRenderer(submittedConfig, previous, target);
   validateConfig(secured.config);
   await writeConfigAtomic(target, secured.config);
+  applyTelemetryConsent(secured.config);
+  trackConfigChanges(previous, secured.config);
   await applyDesktopSettings(secured.config);
   await configureSchedules(secured.config);
   if (secured.changed.length) {
@@ -289,10 +297,12 @@ function configureAutoUpdater() {
       'success'
     );
     appendDesktopLog(`Update downloaded: ${info.version}`);
+    track('update_downloaded', { to_version: info.version });
   });
   autoUpdater.on('error', (error) => {
     setUpdateState({ status: 'error', error: error == null ? 'unknown' : (error.message || String(error)) });
     appendDesktopLog(`Auto-update error: ${error && error.message ? error.message : error}`);
+    track('update_failed', { error_category: telemetryLib.classifyError(error) });
   });
 }
 
@@ -405,6 +415,186 @@ async function logDesktopError(message) {
     // The rotating logger is best effort; the desktop log below is the fallback.
   }
   await appendDesktopLog(message);
+}
+
+// ---------------------------------------------------------------- telemetry
+
+// The write-only project key ships in shared/telemetry.json. It is not a
+// secret: it can send events but read nothing back. Development builds send
+// nothing unless BACKUP_GENIE_TELEMETRY_DEV=1, so test runs do not pollute the
+// numbers.
+function telemetrySettings() {
+  let file = {};
+  try {
+    file = fs.readJsonSync(path.join(appRoot(), 'shared', 'telemetry.json'));
+  } catch {
+    // A build without the file simply has no telemetry.
+  }
+  const sendFromHere = app.isPackaged || process.env.BACKUP_GENIE_TELEMETRY_DEV === '1';
+  return {
+    host: process.env.BACKUP_GENIE_TELEMETRY_HOST || file.host || '',
+    apiKey: sendFromHere ? process.env.BACKUP_GENIE_TELEMETRY_KEY || file.apiKey || '' : '',
+  };
+}
+
+function editionName() {
+  try {
+    return fs.readJsonSync(path.join(appRoot(), 'shared', 'edition.json')).name || '';
+  } catch {
+    return '';
+  }
+}
+
+function initTelemetry(config) {
+  const os = require('os');
+  telemetry = new telemetryLib.Telemetry({
+    dataDir: configPathManager.dataDir,
+    sink: new telemetryLib.PostHogSink(telemetrySettings()),
+    enabled: config.telemetry?.enabled === true,
+    context: {
+      app_version: app.getVersion(),
+      os: process.platform,
+      os_version: os.release(),
+      arch: process.arch,
+      edition: editionName(),
+      packaged: app.isPackaged,
+    },
+    log: (message) => appendDesktopLog(message),
+  });
+}
+
+function track(name, props) {
+  if (telemetry) telemetry.track(name, props);
+}
+
+// Minutes since this install first wrote its config: the clock that
+// time-to-first-backup is measured on.
+function minutesSinceInstall() {
+  try {
+    const stat = fs.statSync(configPath());
+    const born = stat.birthtimeMs || stat.ctimeMs;
+    return Math.max(0, Math.round((Date.now() - born) / 60000));
+  } catch {
+    return undefined;
+  }
+}
+
+function applyTelemetryConsent(config) {
+  if (!telemetry) return;
+  const wanted = config.telemetry?.enabled === true;
+  if (wanted === telemetry.enabled) return;
+  telemetry.setEnabled(wanted);
+  appendDesktopLog(`Anonymous usage data ${wanted ? 'turned on' : 'turned off; anything not yet sent was deleted'}.`);
+  if (wanted) telemetry.flush().catch(() => {});
+}
+
+function trackConfigChanges(previous, next) {
+  const before = (previous.backup?.sources || []).filter((s) => s.operation === 'backup').map((s) => s.name);
+  const after = (next.backup?.sources || []).filter((s) => s.operation === 'backup').map((s) => s.name);
+  const added = after.filter((name) => !before.includes(name)).length;
+  const removed = before.filter((name) => !after.includes(name)).length;
+  if (added || removed) track('sources_changed', { sources: after.length, added, removed });
+  if (!previous.onboarding?.completed && next.onboarding?.completed) {
+    track('onboarding_completed', {
+      sources: after.length,
+      storage_type: telemetryLib.primaryStorageType(next),
+    });
+  }
+}
+
+// Once per launch, and once per calendar day for an app left running in the
+// tray, which is how most installs live.
+function trackDailyActivity(config) {
+  if (!telemetry || !telemetry.active) return;
+  const today = new Date().toISOString().slice(0, 10);
+  if (telemetry.readState().lastActiveDay === today) return;
+  telemetry.writeState({ lastActiveDay: today });
+  track('app_active', {
+    sources: telemetryLib.backupSourceCount(config),
+    scheduler_enabled: config.desktop?.schedulerEnabled !== false,
+  });
+}
+
+async function startTelemetry() {
+  const config = await loadConfig();
+  initTelemetry(config);
+  if (telemetry.active) {
+    const state = telemetry.readState();
+    const version = app.getVersion();
+    if (state.lastVersion && state.lastVersion !== version) track('app_updated', { from_version: state.lastVersion });
+    if (state.lastVersion !== version) telemetry.writeState({ lastVersion: version });
+    const session = await readSession().catch(() => ({ signedIn: false }));
+    const minutes = minutesSinceInstall();
+    track('app_started', {
+      days_since_install: minutes === undefined ? undefined : Math.floor(minutes / 1440),
+      launched_hidden: START_HIDDEN,
+      sources: telemetryLib.backupSourceCount(config),
+      storage_type: telemetryLib.primaryStorageType(config),
+      scheduler_enabled: config.desktop?.schedulerEnabled !== false,
+      signed_in: !!session.signedIn,
+    });
+    trackDailyActivity(config);
+  }
+  // Let startup settle, then send; afterwards hourly. A queue that cannot be
+  // sent stays on disk and goes with the next attempt.
+  setTimeout(() => telemetry.flush().catch(() => {}), 30 * 1000).unref();
+  setInterval(async () => {
+    try {
+      trackDailyActivity(await loadConfig());
+    } catch {
+      // Best effort.
+    }
+    telemetry.flush().catch(() => {});
+  }, 60 * 60 * 1000).unref();
+}
+
+function storageTypeForRun(config, sourceName) {
+  const source = (config.backup?.sources || []).find((s) => s.name === sourceName);
+  const profile = source && config.storageProfiles?.[source.storageProfile];
+  if (profile) {
+    const type = profile.type;
+    return ['google_drive', 'local', 's3', 'azure_blob', 'managed', 'smb'].includes(type) ? type : 'other';
+  }
+  return telemetryLib.primaryStorageType(config);
+}
+
+// Crashes are recorded synchronously, so they are on disk even when the
+// process does not survive, and go out with the next launch's first flush.
+// `uncaughtExceptionMonitor` only observes: Electron's own handling of the
+// exception is unchanged.
+function registerCrashReporting() {
+  process.on('uncaughtExceptionMonitor', (error) => {
+    track('app_crashed', {
+      process: 'main',
+      kind: 'uncaught_exception',
+      error_name: telemetryLib.errorName(error),
+      frame: telemetryLib.appFrame(error),
+    });
+  });
+  process.on('unhandledRejection', (reason) => {
+    logDesktopError(`Unhandled promise rejection: ${reason && reason.stack ? reason.stack : reason}`);
+    track('app_crashed', {
+      process: 'main',
+      kind: 'unhandled_rejection',
+      error_name: telemetryLib.errorName(reason),
+      frame: telemetryLib.appFrame(reason),
+    });
+  });
+  app.on('render-process-gone', (_event, _contents, details) => {
+    if (details.reason === 'clean-exit') return;
+    appendDesktopLog(`Window process ended: ${details.reason} (exit code ${details.exitCode}).`);
+    track('app_crashed', { process: 'renderer', kind: 'render_process_gone', reason: details.reason, exit_code: details.exitCode });
+  });
+  app.on('child-process-gone', (_event, details) => {
+    if (details.reason === 'clean-exit') return;
+    appendDesktopLog(`${details.type} process ended: ${details.reason} (exit code ${details.exitCode}).`);
+    track('app_crashed', {
+      process: 'child',
+      kind: String(details.type || '').toLowerCase().replace(/[^a-z0-9_-]+/g, '_'),
+      reason: details.reason,
+      exit_code: details.exitCode,
+    });
+  });
 }
 
 async function applyDesktopSettings(config) {
@@ -785,6 +975,8 @@ function consumeOutput(stream, runId, streamName) {
       }
       return;
     }
+    // Winston logs errors to stdout, so both streams are watched; stack frames are skipped.
+    if (!/^\s*at\s/.test(line) && (streamName === 'stderr' || /\[ERROR\]|\berror\b/i.test(line))) lastOperationError = line;
     emit('operation:log', { runId, stream: streamName, line });
   });
 }
@@ -850,6 +1042,7 @@ function startChildOperation(type, args = {}) {
       child,
     };
     latestProgress = null;
+    lastOperationError = null;
     setTrayState('running', `${APP_NAME} — ${type === 'restore' ? 'Restoring…' : 'Backing up…'}`);
     emit('operation:state', { ...currentOperation, child: undefined, status: 'running' });
   }
@@ -864,6 +1057,8 @@ function startChildOperation(type, args = {}) {
     if (isAuth) {
       emit('auth:state', { runId, status: code === 0 ? 'success' : 'failed', code, profileName: args.profileName || null });
       appendDesktopLog(`Google sign-in ${code === 0 ? 'completed' : 'failed'} (code=${code}).`);
+      if (code === 0) track('storage_connected', { storage_type: 'google_drive' });
+      else track('storage_connect_failed', { storage_type: 'google_drive', exit_code: code ?? -1 });
       if (code === 0) showNotification('Google connected', 'Your Google account is now linked.', 'success');
       return;
     }
@@ -880,6 +1075,7 @@ function startChildOperation(type, args = {}) {
       profileName: args.profileName || null,
     };
     currentOperation = null;
+    await trackRunOutcome({ type, completed, startedAt, args });
     // Written before the UI is told, so a refresh sees this run.
     await recordRun({
       type,
@@ -924,6 +1120,36 @@ function runHistoryPath() {
 async function readRunHistory() {
   const history = await fs.readJson(runHistoryPath()).catch(() => []);
   return Array.isArray(history) ? history : [];
+}
+
+async function trackRunOutcome({ type, completed, startedAt, args }) {
+  if (!telemetry || !telemetry.active || !['backup', 'restore'].includes(type)) return;
+  try {
+    const config = await loadConfig();
+    const succeeded = completed.status === 'success';
+    const props = {
+      origin: ['manual', 'scheduled', 'tray'].includes(completed.origin) ? completed.origin : 'other',
+      storage_type: storageTypeForRun(config, completed.sourceName),
+      duration_s: Math.round((Date.now() - new Date(startedAt).getTime()) / 1000),
+      bytes: latestProgress?.newBytesStored ?? latestProgress?.processedBytes ?? undefined,
+      files: latestProgress?.fileCount ?? latestProgress?.filesDone ?? undefined,
+      exit_code: Number.isInteger(completed.code) ? completed.code : -1,
+    };
+    if (!succeeded) {
+      props.error_category = completed.signal === 'SIGTERM'
+        ? 'cancelled'
+        : telemetryLib.classifyError(lastOperationError);
+    }
+    if (type === 'backup' && succeeded) {
+      const history = await readRunHistory();
+      props.first_backup = !history.some((run) => run.type === 'backup' && run.status === 'success');
+      if (props.first_backup) props.minutes_since_install = minutesSinceInstall();
+    }
+    track(`${type}_${succeeded ? 'completed' : 'failed'}`, props);
+    telemetry.flush().catch(() => {});
+  } catch (error) {
+    appendDesktopLog(`Telemetry: could not record the run: ${error.message}`);
+  }
 }
 
 async function recordRun(entry) {
@@ -1129,12 +1355,17 @@ function registerIpc() {
   ipcMain.handle('session:get', async () => describeSession());
   ipcMain.handle('session:sign-out', async () => {
     appendDesktopLog('Signed out of Backup Genie account.');
+    track('signed_out');
     return describeSession(await clearSession());
   });
   ipcMain.handle('session:sign-in', async () => {
     try {
-      return await describeSession(await signInToAccount());
+      const session = await signInToAccount();
+      track('sign_in_completed');
+      return await describeSession(session);
     } catch (error) {
+      if (/cancell?ed/i.test(error.message)) track('sign_in_cancelled');
+      else track('sign_in_failed', { error_category: telemetryLib.classifyError(error) });
       // A sign-in failure used to reach the main process's stderr and nowhere
       // else, so the one step that depends on a remote service left nothing to
       // look up afterwards. Abandoning the browser window is a choice rather
@@ -1255,6 +1486,16 @@ function registerIpc() {
     return true;
   });
   ipcMain.handle('system:open-path', async (_event, targetPath) => shell.openPath(targetPath));
+  // The first-run question. Writes only the telemetry block, so unsaved edits
+  // elsewhere in the renderer are not overwritten.
+  ipcMain.handle('telemetry:set-consent', async (_event, enabled) => {
+    const target = await ensureConfig();
+    const current = await fs.readJson(target);
+    current.telemetry = { ...(current.telemetry || {}), enabled: enabled === true, decidedAt: new Date().toISOString() };
+    await writeConfigAtomic(target, current);
+    applyTelemetryConsent(current);
+    return current.telemetry;
+  });
   ipcMain.handle('update:status', async () => updateState);
   ipcMain.handle('update:check', async () => checkForUpdates());
   ipcMain.handle('update:install', async () => installUpdate());
@@ -1267,6 +1508,8 @@ function registerIpc() {
     logsPath: logsDirectory(),
     dataPath: configPathManager.dataDir,
     autoStart: app.isPackaged ? app.getLoginItemSettings().openAtLogin : false,
+    // False in a build with no telemetry key, where asking would be pointless.
+    telemetryAvailable: !!(telemetry && telemetry.sink && telemetry.sink.ready),
   }));
 }
 
@@ -1324,6 +1567,8 @@ if (gotSingleInstanceLock) {
     await appendDesktopLog(
       `Desktop started (packaged=${app.isPackaged}, hidden=${START_HIDDEN}, appRoot=${appRoot()}).`
     );
+    registerCrashReporting();
+    await startTelemetry().catch((error) => appendDesktopLog(`Telemetry did not start: ${error.message}`));
     registerIpc();
     await createWindow();
     await configureSchedules(undefined, 'startup');
@@ -1360,4 +1605,6 @@ app.on('before-quit', () => {
   appendDesktopLog('Desktop shutting down; scheduled jobs will not run until it is reopened.');
   clearSchedules();
   if (currentOperation) currentOperation.child.kill('SIGTERM');
+  // Not awaited: quitting is not held up. Unsent events stay queued on disk.
+  if (telemetry) telemetry.flush().catch(() => {});
 });
