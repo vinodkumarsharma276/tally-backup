@@ -103,6 +103,19 @@ async function main() {
     let smtpErr = null;
     try { await new SmtpMailer(loadConfig({ MAILER_PROVIDER: 'smtp' })).send({ to: 'a@b.com', subject: 's', html: '<p>x</p>' }); } catch (e) { smtpErr = e; }
     check('smtp without host fails clearly', smtpErr && /MAILER_SMTP_HOST/.test(smtpErr.message));
+
+    // A server that accepts the connection and never speaks, as when a host
+    // blocks SMTP: the send must fail within the timeout, not hang.
+    const net = require('net');
+    const silent = net.createServer(() => {});
+    await new Promise((resolve) => silent.listen(0, '127.0.0.1', resolve));
+    const silentConfig = loadConfig({ MAILER_PROVIDER: 'smtp', MAILER_SMTP_HOST: '127.0.0.1', MAILER_SMTP_PORT: String(silent.address().port), MAILER_SMTP_TIMEOUT_MS: '300' });
+    const startedAt = Date.now();
+    let silentErr = null;
+    try { await new SmtpMailer(silentConfig).send({ to: 'a@b.com', subject: 's', html: '<p>x</p>' }); } catch (e) { silentErr = e; }
+    silent.close();
+    check('silent smtp server fails within the timeout', silentErr && Date.now() - startedAt < 5000);
+    check('silent smtp error names the likely cause', silentErr && /did not respond/.test(silentErr.message));
   } finally {
     server.close();
     await store.close();

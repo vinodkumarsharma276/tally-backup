@@ -34,6 +34,7 @@ function loadConfig(env = process.env) {
     store: env.STORE || 'memory',
     sqlitePath: env.SQLITE_PATH || './data/control-plane.db',
     databaseUrl: env.DATABASE_URL || '',
+    databasePoolMax: int(env.DATABASE_POOL_MAX, 5),
     vendingProvider: env.VENDING_PROVIDER || 'dev',
     vendingMasterSecret: env.VENDING_MASTER_SECRET || 'dev-master-secret',
     managed: {
@@ -90,6 +91,10 @@ function loadConfig(env = process.env) {
         secure: bool(env.MAILER_SMTP_SECURE, false),
         user: env.MAILER_SMTP_USER || '',
         pass: env.MAILER_SMTP_PASS || '',
+        // Give up on a silent server instead of hanging the request. Hosts that
+        // block outbound SMTP (Railway below Pro) accept nothing, so without this
+        // a send waits minutes and the desktop's "Send test email" never returns.
+        timeoutMs: int(env.MAILER_SMTP_TIMEOUT_MS, 10000),
       },
     },
     // Public website enquiry form (site/ -> POST /v1/contact).
@@ -109,7 +114,7 @@ function loadConfig(env = process.env) {
       // Simple abuse brake: max submissions per IP per hour.
       maxPerHour: int(env.CONTACT_MAX_PER_HOUR, 5),
       // Durable record of every enquiry, written before the email is sent.
-      store: env.CONTACT_STORE || 'none', // none | memory | file | firestore
+      store: env.CONTACT_STORE || 'none', // none | memory | file | firestore | postgres (uses DATABASE_URL)
       filePath: env.CONTACT_FILE || './data/enquiries.jsonl',
       firestore: {
         projectId: env.FIRESTORE_PROJECT_ID || env.GOOGLE_CLOUD_PROJECT || '',

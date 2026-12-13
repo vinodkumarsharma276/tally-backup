@@ -89,7 +89,7 @@ class SmtpMailer {
 
   _transport() {
     if (this.transporter) return this.transporter;
-    const { host, port, secure, user, pass } = this.config.mailer.smtp;
+    const { host, port, secure, user, pass, timeoutMs = 10000 } = this.config.mailer.smtp;
     if (!host) throw new Error('MAILER_SMTP_HOST is required for the smtp provider.');
     const nodemailer = require('nodemailer');
     this.transporter = nodemailer.createTransport({
@@ -97,12 +97,24 @@ class SmtpMailer {
       port,
       secure,
       auth: user ? { user, pass } : undefined,
+      connectionTimeout: timeoutMs,
+      greetingTimeout: timeoutMs,
+      socketTimeout: timeoutMs * 2,
     });
     return this.transporter;
   }
 
   async send({ to, subject, html, replyTo }) {
-    const info = await this._transport().sendMail({ from: this.config.mailer.from, to, subject, html, replyTo });
+    let info;
+    try {
+      info = await this._transport().sendMail({ from: this.config.mailer.from, to, subject, html, replyTo });
+    } catch (error) {
+      if (error && ['ETIMEDOUT', 'ECONNECTION', 'ESOCKET', 'ECONNREFUSED'].includes(error.code)) {
+        const { host, port } = this.config.mailer.smtp;
+        throw new Error(`SMTP server ${host}:${port} did not respond. If this service runs on a host that blocks outbound SMTP (Railway below Pro), use an HTTPS provider such as MAILER_PROVIDER=resend.`);
+      }
+      throw error;
+    }
     return { id: info.messageId, provider: 'smtp' };
   }
 

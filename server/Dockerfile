@@ -1,5 +1,5 @@
-# Cloud Run runs one container per revision and terminates TLS for us, so this
-# image only needs to serve plain HTTP on $PORT as a non-root user.
+# The host (Railway) terminates TLS for us, so this image only needs to serve
+# plain HTTP on $PORT as a non-root user.
 FROM node:22-slim
 
 ENV NODE_ENV=production
@@ -9,7 +9,7 @@ WORKDIR /app
 # change reuses the cached layer instead of reinstalling every package.
 COPY package.json package-lock.json ./
 
-# Optional deps are skipped deliberately: better-sqlite3 is useless on Cloud Run
+# Optional deps are skipped deliberately: better-sqlite3 is useless on a PaaS
 # (the filesystem is ephemeral) and needs a native toolchain. The stores this
 # image can actually use are installed explicitly.
 RUN npm ci --omit=dev --omit=optional --no-audit --no-fund \
@@ -23,7 +23,7 @@ COPY src ./src
 # Containers that run as root are one escape away from a host-level problem.
 USER node
 
-# Cloud Run injects PORT; this default only matters for local `docker run`.
+# The host injects PORT; this default only matters for local `docker run`.
 ENV PORT=8080
 EXPOSE 8080
 

@@ -37,6 +37,7 @@ const { googleAccountLookupFailure } = require('../src/utils/googleAuthError');
 const { signInWithGoogle, cancelSignIn } = require('./googleSignIn');
 const { readSession, saveSession, clearSession, deviceIdentity, sessionView } = require('./session');
 const { accountServiceUrl } = require('./accountService');
+const { wakingFetch } = require('../src/utils/wakingFetch');
 const {
   migrateConfigSecrets,
   sanitizeConfigForRenderer,
@@ -1034,11 +1035,15 @@ async function signInToAccount() {
   const endpoint = `${controlPlaneUrl.replace(/\/$/, '')}/v1/auth/google`;
   let response;
   try {
-    response = await fetch(endpoint, {
+    // The service sleeps when idle and answers 502 while it wakes, so the first
+    // sign-in after a quiet spell is retried for a few seconds, not failed.
+    response = await wakingFetch(endpoint, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ idToken, device: await deviceIdentity(app.getVersion()) }),
-      signal: AbortSignal.timeout(15000),
+    }, {
+      timeoutMs: 15000,
+      onRetry: ({ attempt, reason }) => appendDesktopLog(`Sign-in: service not ready (${reason}); retry ${attempt}.`),
     });
   } catch (error) {
     // Google accepted the sign-in; our own service is what could not be reached.
