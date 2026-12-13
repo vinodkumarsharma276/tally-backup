@@ -68,6 +68,9 @@ The service creates its own tables on first start (`plans`, `tenants`, `users`,
 
 ## 3. Point everything at the new address
 
+The live service is `https://tally-backup-production.up.railway.app` (Railway
+region Southeast Asia, Neon project `backup-genie-control-plane` in Singapore).
+
 - `desktop/default-config.json` → `email.relay.controlPlaneUrl`, and
   `DEFAULT_CONTROL_PLANE_URL` in `ui/src/App.jsx`. Ships with the next release.
 - Repository variable `CONTACT_API_URL` → `https://<name>.up.railway.app/v1/contact`,
