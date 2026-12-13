@@ -106,6 +106,10 @@ Telemetry is sent only by installed builds, only from users who opted in, and on
    IP is discarded, so this must be on before a build with a key ships.
 3. Put the project API key (`phc_…`, write-only, safe to commit) in `apiKey`.
 
+Done on 2026-12-14: PostHog EU project 398257 (organization "Backup Genie", signed in
+with vinodelectronics1994@gmail.com), IP discarding on, key committed. Events show
+under **Activity** in that project.
+
 To try it from a dev run, set `BACKUP_GENIE_TELEMETRY_DEV=1` (and optionally
 `BACKUP_GENIE_TELEMETRY_KEY` for a separate test project) before `npm run dev:desktop`.
 
