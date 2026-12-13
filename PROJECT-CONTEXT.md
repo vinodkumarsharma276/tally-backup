@@ -88,7 +88,7 @@ supported automation entry points.
 `src/utils/reportEmail.js`, `src/utils/SecretStore.js`, `src/utils/ConfigPathManager.js`,
 `src/utils/EditionPolicy.js`, `src/utils/logger.js`, `src/utils/cliProgress.js`.
 
-**Control plane** — `server/`. A **separate deployable** (Cloud Run, `asia-south1`), never
+**Control plane** — `server/`. A **separate deployable** (Railway, data in Neon Postgres; see [server/DEPLOY.md](server/DEPLOY.md)), never
 bundled in the installer. Licence auth, prefix-scoped credential vending, metering and
 quota, billing webhooks, audit logging, the website contact endpoint, and the company
 email relay. See [server/README.md](server/README.md).

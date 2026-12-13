@@ -2,6 +2,7 @@
 
 const { hashLicense, verifyLicense } = require('../util/hash');
 const { DEFAULT_PLANS } = require('./MemoryStore');
+const { createPgPool } = require('./pgPool');
 
 /**
  * PostgreSQL store (production). Mirrors the SqliteStore contract using the `pg`
@@ -15,14 +16,7 @@ class PostgresStore {
   }
 
   async init() {
-    let Pg;
-    try {
-      Pg = require('pg');
-    } catch (error) {
-      throw new Error('STORE=postgres requires the pg optional dependency. Run `npm install` in server/.');
-    }
-    if (!this.config.databaseUrl) throw new Error('STORE=postgres requires DATABASE_URL.');
-    this.pool = new Pg.Pool({ connectionString: this.config.databaseUrl });
+    this.pool = createPgPool(this.config, 'STORE=postgres');
     await this.pool.query(`
       CREATE TABLE IF NOT EXISTS plans (
         id TEXT PRIMARY KEY,
@@ -46,6 +40,26 @@ class PostgresStore {
         usage_updated_at TIMESTAMPTZ
       );
       CREATE INDEX IF NOT EXISTS tenants_subscription_id_idx ON tenants (subscription_id);
+      CREATE TABLE IF NOT EXISTS users (
+        id TEXT PRIMARY KEY,
+        provider TEXT NOT NULL,
+        provider_subject TEXT NOT NULL,
+        email TEXT,
+        name TEXT,
+        picture TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        last_seen_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+      CREATE TABLE IF NOT EXISTS devices (
+        user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+        id TEXT NOT NULL,
+        name TEXT,
+        platform TEXT,
+        app_version TEXT,
+        first_seen_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        last_seen_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        PRIMARY KEY (user_id, id)
+      );
     `);
     const { rows } = await this.pool.query('SELECT COUNT(*)::int AS n FROM plans');
     if (rows[0].n === 0) {
@@ -178,6 +192,66 @@ class PostgresStore {
     if (!subscriptionId) return null;
     const { rows } = await this.pool.query('SELECT * FROM tenants WHERE subscription_id = $1', [subscriptionId]);
     return this._rowToTenant(rows[0]);
+  }
+
+  // Users and devices: who signed in with Google, and from which machines.
+  // Same shapes as MemoryStore, timestamps as ISO strings.
+
+  _rowToUser(row) {
+    if (!row) return null;
+    return {
+      id: row.id,
+      provider: row.provider,
+      providerSubject: row.provider_subject,
+      email: row.email,
+      name: row.name,
+      picture: row.picture,
+      createdAt: row.created_at && new Date(row.created_at).toISOString(),
+      lastSeenAt: row.last_seen_at && new Date(row.last_seen_at).toISOString(),
+    };
+  }
+
+  async upsertUser({ provider = 'google', providerSubject, email, name, picture }) {
+    const id = `${provider}:${providerSubject}`;
+    const { rows } = await this.pool.query(
+      'INSERT INTO users (id, provider, provider_subject, email, name, picture) VALUES ($1, $2, $3, $4, $5, $6) ' +
+      'ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email, name = EXCLUDED.name, picture = EXCLUDED.picture, ' +
+      'last_seen_at = now() RETURNING *',
+      [id, provider, String(providerSubject), email || null, name || null, picture || null]
+    );
+    return this._rowToUser(rows[0]);
+  }
+
+  async getUser(id) {
+    const { rows } = await this.pool.query('SELECT * FROM users WHERE id = $1', [id]);
+    return this._rowToUser(rows[0]);
+  }
+
+  _rowToDevice(row) {
+    return {
+      id: row.id,
+      userId: row.user_id,
+      name: row.name,
+      platform: row.platform,
+      appVersion: row.app_version,
+      firstSeenAt: new Date(row.first_seen_at).toISOString(),
+      lastSeenAt: new Date(row.last_seen_at).toISOString(),
+    };
+  }
+
+  async upsertDevice({ id, userId, name, platform, appVersion }) {
+    const { rows } = await this.pool.query(
+      'INSERT INTO devices (user_id, id, name, platform, app_version) VALUES ($1, $2, $3, $4, $5) ' +
+      'ON CONFLICT (user_id, id) DO UPDATE SET name = EXCLUDED.name, platform = EXCLUDED.platform, ' +
+      'app_version = EXCLUDED.app_version, last_seen_at = now() RETURNING *',
+      [userId, String(id), name || null, platform || null, appVersion || null]
+    );
+    return this._rowToDevice(rows[0]);
+  }
+
+  async listDevices(userId) {
+    const { rows } = await this.pool.query('SELECT * FROM devices WHERE user_id = $1 ORDER BY first_seen_at', [userId]);
+    return rows.map((row) => this._rowToDevice(row));
   }
 
   async expireGracePeriods(nowMs = Date.now()) {

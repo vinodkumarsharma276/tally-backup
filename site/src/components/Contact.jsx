@@ -42,11 +42,18 @@ export default function Contact() {
 
     setState({ status: 'sending', message: '' });
     try {
-      const response = await fetch(contactEndpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...form, product: product.name, source: 'website' }),
-      });
+      // The service sleeps when idle; while it wakes, its proxy answers 502-504
+      // and the enquiry never reached us, so it is sent again shortly after.
+      let response;
+      for (const wait of [0, 1500, 3000, 6000]) {
+        if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
+        response = await fetch(contactEndpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...form, product: product.name, source: 'website' }),
+        });
+        if (![502, 503, 504].includes(response.status)) break;
+      }
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'We could not send that just now.');
       setForm(EMPTY);

@@ -40,7 +40,7 @@ function bytes(value = 0) {
 
 const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata';
 // Prefilled so a customer only supplies their account id and licence key.
-const DEFAULT_CONTROL_PLANE_URL = 'https://control-plane-161883762336.asia-south1.run.app';
+const DEFAULT_CONTROL_PLANE_URL = 'https://tally-backup-production.up.railway.app';
 
 const TIMEZONES = (() => {
   const all = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : [];

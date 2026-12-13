@@ -51,7 +51,7 @@
     "includeDriveLink": true,
     "mode": "company",
     "relay": {
-      "controlPlaneUrl": "https://control-plane-161883762336.asia-south1.run.app",
+      "controlPlaneUrl": "https://tally-backup-production.up.railway.app",
       "tenantId": "",
       "licenseKey": ""
     }
