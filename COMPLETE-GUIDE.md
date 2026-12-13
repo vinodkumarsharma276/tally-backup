@@ -168,6 +168,19 @@ chunks, amount actually uploaded, duration, restore points retained, the next sc
 run, and a link to the storage folder for every enabled source. Success and failure
 reports can be toggled independently.
 
+## Anonymous usage data
+
+The first time you open the app it asks whether you will share anonymous usage data with
+us. Nothing is sent unless you say yes; change your mind at any time under
+**Settings → Privacy**. Turning it off deletes anything recorded but not yet sent.
+
+When it is on, the app sends whether backups and restores succeed, how they were started,
+how long they took, roughly how big they were (as a range), the kind of storage used, the
+app and Windows versions, setup steps completed, update results, and crashes. It never
+sends file or folder names, file contents, your email address or your computer's name.
+Each install is identified only by a random id kept in `data/telemetry-state.json`, not
+linked to your account. The [privacy policy](site/public/privacy.html) has the full list.
+
 ## Where your files live
 
 | What | Where |

@@ -436,3 +436,6 @@ main { min-width:0; overflow:hidden; }.topbar { height:80px; padding:0 36px; bor
 [data-theme='light'] .filter-chip:hover{border-color:#b9c9d4;color:#2b3b45}
 [data-theme='light'] .filter-chip.is-on{background:rgba(18,167,111,.1);border-color:#12a76f;color:#0d8459}
 [data-theme='light'] .source-count{color:#5c6f7d}
+.telemetry-banner{margin-top:12px}
+.telemetry-explainer{margin:0;color:#9fb3c1;font-size:13px;line-height:1.55}
+[data-theme='light'] .telemetry-explainer{color:#53687a}

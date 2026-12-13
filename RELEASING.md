@@ -95,6 +95,24 @@ appears under **Releases** with:
 - `CSC_LINK` + `CSC_KEY_PASSWORD` — Windows code-signing certificate, to remove the
   SmartScreen warning.
 
+## Usage data (PostHog)
+
+Telemetry is sent only by installed builds, only from users who opted in, and only when
+`shared/telemetry.json` holds a project key. With `apiKey` empty the app never asks.
+
+1. Create a PostHog Cloud project in the **EU** region (the host in `shared/telemetry.json`
+   is `https://eu.i.posthog.com`; change both together).
+2. In the project settings, turn on **Discard client IP data**. The privacy policy says the
+   IP is discarded, so this must be on before a build with a key ships.
+3. Put the project API key (`phc_…`, write-only, safe to commit) in `apiKey`.
+
+Done on 2026-12-14: PostHog EU project 398257 (organization "Backup Genie", signed in
+with vinodelectronics1994@gmail.com), IP discarding on, key committed. Events show
+under **Activity** in that project.
+
+To try it from a dev run, set `BACKUP_GENIE_TELEMETRY_DEV=1` (and optionally
+`BACKUP_GENIE_TELEMETRY_KEY` for a separate test project) before `npm run dev:desktop`.
+
 ## Local build (no publish)
 
 ```powershell
