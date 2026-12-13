@@ -1,6 +1,7 @@
 'use strict';
 
 const logger = require('../utils/logger');
+const { wakingFetch } = require('../utils/wakingFetch');
 
 const REFRESH_SKEW_MS = 5 * 60 * 1000; // refresh 5 minutes before expiry
 
@@ -28,14 +29,15 @@ class ManagedControlPlaneClient {
   }
 
   async _request(path, { method = 'GET', body, token } = {}) {
-    const resp = await this.fetch(`${this.baseUrl}${path}`, {
+    // The service may be asleep (Railway free plan); wakingFetch waits it out.
+    const resp = await wakingFetch(`${this.baseUrl}${path}`, {
       method,
       headers: {
         'Content-Type': 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body: body ? JSON.stringify(body) : undefined,
-    });
+    }, { fetchImpl: this.fetch });
     const text = await resp.text();
     let data = {};
     try { data = text ? JSON.parse(text) : {}; } catch { data = { raw: text }; }

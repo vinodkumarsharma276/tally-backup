@@ -97,8 +97,61 @@ class FirestoreEnquiryStore {
   }
 }
 
+/**
+ * Postgres, in the same database as the tenant store (DATABASE_URL). Each
+ * enquiry is kept whole as JSON, so a new form field needs no migration.
+ */
+class PostgresEnquiryStore {
+  constructor(config) {
+    this.name = 'postgres';
+    this.config = config;
+    this.pool = null;
+    this.ready = null;
+  }
+
+  _init() {
+    if (!this.ready) {
+      this.ready = (async () => {
+        const { createPgPool } = require('../store/pgPool');
+        this.pool = createPgPool(this.config, 'CONTACT_STORE=postgres');
+        await this.pool.query(`
+          CREATE TABLE IF NOT EXISTS enquiries (
+            id TEXT PRIMARY KEY,
+            received_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+            data JSONB NOT NULL
+          )
+        `);
+      })().catch((error) => {
+        // Let the next enquiry try again rather than failing forever.
+        this.ready = null;
+        throw error;
+      });
+    }
+    return this.ready;
+  }
+
+  async save(enquiry) {
+    await this._init();
+    const id = newId();
+    await this.pool.query('INSERT INTO enquiries (id, data) VALUES ($1, $2)', [id, JSON.stringify({ id, ...enquiry })]);
+    return { id };
+  }
+
+  async list() {
+    await this._init();
+    const { rows } = await this.pool.query('SELECT data FROM enquiries ORDER BY received_at');
+    return rows.map((row) => row.data);
+  }
+
+  async close() {
+    if (this.pool) await this.pool.end();
+  }
+}
+
 function createEnquiryStore(config) {
   switch ((config.contact.store || 'none').toLowerCase()) {
+    case 'postgres':
+      return new PostgresEnquiryStore(config);
     case 'firestore':
       return new FirestoreEnquiryStore(config);
     case 'file':
@@ -111,4 +164,4 @@ function createEnquiryStore(config) {
   }
 }
 
-module.exports = { createEnquiryStore, MemoryEnquiryStore, FileEnquiryStore, FirestoreEnquiryStore };
+module.exports = { createEnquiryStore, MemoryEnquiryStore, FileEnquiryStore, FirestoreEnquiryStore, PostgresEnquiryStore };

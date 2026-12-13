@@ -8,14 +8,15 @@
     "start": "node src/index.js",
     "dev": "node src/index.js",
     "send-test-email": "node tools/send-test-email.js",
-    "test": "node test/e2e.js && node test/billing.test.js && node test/quota.test.js && node test/audit.test.js && node test/mailer.test.js && node test/identity.test.js && node test/contact.test.js && node test/seeded-relay.test.js",
+    "test": "node test/e2e.js && node test/billing.test.js && node test/quota.test.js && node test/audit.test.js && node test/mailer.test.js && node test/identity.test.js && node test/contact.test.js && node test/seeded-relay.test.js && node test/postgres.test.js",
     "test:e2e": "node test/e2e.js",
     "test:billing": "node test/billing.test.js",
     "test:quota": "node test/quota.test.js",
     "test:audit": "node test/audit.test.js",
     "test:mailer": "node test/mailer.test.js",
     "test:identity": "node test/identity.test.js",
-    "test:contact": "node test/contact.test.js && node test/seeded-relay.test.js"
+    "test:contact": "node test/contact.test.js && node test/seeded-relay.test.js",
+    "test:postgres": "node test/postgres.test.js"
   },
   "dependencies": {
     "dotenv": "^16.4.7",
@@ -24,13 +25,17 @@
     "nodemailer": "^9.0.3"
   },
   "optionalDependencies": {
-    "better-sqlite3": "^11.8.1",
-    "pg": "^8.13.1",
     "@aws-sdk/client-sts": "^3.700.0",
-    "@google-cloud/firestore": "^7.11.0"
+    "@google-cloud/firestore": "^7.11.0",
+    "better-sqlite3": "^11.8.1",
+    "pg": "^8.13.1"
   },
   "engines": {
     "node": ">=18.0.0"
   },
-  "license": "UNLICENSED"
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@electric-sql/pglite-socket": "^0.3.3"
+  }
 }

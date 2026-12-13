@@ -20,6 +20,11 @@ npm test               # offline end-to-end test of the whole loop
 
 Demo tenant (dev only): `tenantId = demo-tenant`, `licenseKey = DEMO-LICENSE-KEY-123`, plan `pro` (100 GB).
 
+## Deploy
+
+Production runs on **Railway** with its data in **Neon** Postgres, both on free plans.
+Setup, variables and the end-to-end check: **[DEPLOY.md](DEPLOY.md)**.
+
 ## API
 
 | Method | Path | Auth | Purpose |
@@ -43,7 +48,7 @@ credentials:{ accessKeyId, secretAccessKey, sessionToken?, expiration }, expires
   from the company address (`src/mailer/`). Use `smtp` to point at any vendor (Brevo, Zoho ZeptoMail,
   Amazon SES, Mailjet…) with config only — no code change. `MAILER_ADMIN_BCC` optionally copies every
   report to your ops address.
-- `CONTACT_STORE` = `none` (default) | `memory` | `file` | `firestore` — durable record of every website
+- `CONTACT_STORE` = `none` (default) | `memory` | `file` | `firestore` | `postgres` — durable record of every website
   enquiry (`src/contact/`), written **before** the notification email so a mail outage cannot lose a lead.
   Firestore auth uses `GOOGLE_APPLICATION_CREDENTIALS` or inline `FIRESTORE_CREDENTIALS_JSON`.
 - `MANAGED_BUCKET` / `MANAGED_REGION` / `MANAGED_ENDPOINT` — the managed S3-compatible bucket
@@ -65,7 +70,7 @@ credentials:{ accessKeyId, secretAccessKey, sessionToken?, expiration }, expires
 ## Production TODO
 
 - Implement `AwsStsProvider` / `B2Provider` / `R2Provider` against real accounts; keep master creds server-side only.
-- `PostgresStore` is implemented (`STORE=postgres` + `DATABASE_URL`); validate against a real database.
+- `PostgresStore` (`STORE=postgres` + `DATABASE_URL`) is tested against real Postgres in `test/postgres.test.js` (PGlite, or `TEST_DATABASE_URL`).
 - Server-side quota enforcement is active via read-only vended credentials (AWS-STS policy / B2 & R2 permissions).
 - Billing webhooks; dunning + grace period (`GRACE_RETENTION_DAYS`).
 - TLS termination, rate limiting, audit logging (implemented), HA deployment.
