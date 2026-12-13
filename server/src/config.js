@@ -91,6 +91,10 @@ function loadConfig(env = process.env) {
         secure: bool(env.MAILER_SMTP_SECURE, false),
         user: env.MAILER_SMTP_USER || '',
         pass: env.MAILER_SMTP_PASS || '',
+        // Give up on a silent server instead of hanging the request. Hosts that
+        // block outbound SMTP (Railway below Pro) accept nothing, so without this
+        // a send waits minutes and the desktop's "Send test email" never returns.
+        timeoutMs: int(env.MAILER_SMTP_TIMEOUT_MS, 10000),
       },
     },
     // Public website enquiry form (site/ -> POST /v1/contact).

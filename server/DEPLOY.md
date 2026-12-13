@@ -48,14 +48,16 @@ The service creates its own tables on first start (`plans`, `tenants`, `users`,
    SEED_TENANTS=<JSON, as before>              # seal
    CONTACT_ALLOWED_ORIGINS=https://vinodkumarsharma276.github.io
    CONTACT_INBOX=<where enquiries go>
-   MAILER_PROVIDER=smtp
-   MAILER_FROM=Backup Genie <no-reply@…>
-   MAILER_SMTP_HOST=…
-   MAILER_SMTP_PORT=587
-   MAILER_SMTP_SECURE=false
-   MAILER_SMTP_USER=…
-   MAILER_SMTP_PASS=…                          # seal
+   MAILER_PROVIDER=resend
+   MAILER_FROM=Backup Genie <reports@your-verified-domain>
+   MAILER_API_KEY=<Resend API key>             # seal
    ```
+
+   **Railway blocks outbound SMTP below the Pro plan** (Free, Trial and Hobby), so
+   `MAILER_PROVIDER=smtp` cannot work there: the connection is silently dropped and
+   each send fails after `MAILER_SMTP_TIMEOUT_MS` (10 s). Use an HTTPS provider.
+   Resend's free plan sends 3,000 emails a month (100 a day) from a domain you
+   verify with DNS records; `MAILER_FROM` must use that domain.
 
    Railway sets `PORT` itself; do not add it. The secrets can be generated with
    `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`.
