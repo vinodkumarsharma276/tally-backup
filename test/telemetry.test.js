@@ -170,6 +170,37 @@ async function main() {
     fs.removeSync(dir);
   }
 
+  {
+    // Quitting starts an upload and does not wait for it. The process exits
+    // with the upload still in flight, and the events must not go with it.
+    const dir = tempDir();
+    const hanging = { ready: true, send: () => new Promise(() => {}) };
+    const quitting = new Telemetry({ dataDir: dir, sink: hanging, enabled: true });
+    quitting.track('storage_connect_failed', { storage_type: 'google_drive', exit_code: 1 });
+    quitting.flush();
+    await new Promise((resolve) => setImmediate(resolve));
+    const sink = fakeSink();
+    const relaunch = new Telemetry({ dataDir: dir, sink, enabled: true });
+    relaunch.track('app_started', {});
+    const sent = await relaunch.flush();
+    const names = sink.batches.flat().map((e) => e.event).join();
+    check('an upload cut short by quitting is sent on the next launch', sent.sent === 2 && names === 'storage_connect_failed,app_started', names);
+    check('and then nothing is left on disk', relaunch.readQueue().length === 0 && !fs.existsSync(path.join(dir, 'telemetry-sending.jsonl')));
+    const ids = sink.batches.flat().map((e) => e.uuid);
+    check('each event has its own uuid, so a resend is not counted twice', ids.every((id) => /^[0-9a-f-]{36}$/.test(id)) && new Set(ids).size === ids.length);
+
+    // An upload that fails while new events arrive keeps both, in order.
+    const flaky = fakeSink();
+    flaky.fail = true;
+    const t = new Telemetry({ dataDir: dir, sink: flaky, enabled: true });
+    t.track('app_active', {});
+    const pending = t.flush();
+    t.track('app_started', {});
+    await pending;
+    check('a failed upload keeps its batch and what arrived during it', t.readQueue().map((e) => e.event).join() === 'app_active,app_started' && !fs.existsSync(path.join(dir, 'telemetry-sending.jsonl')));
+    fs.removeSync(dir);
+  }
+
   // ------------------------------------------------------------ the wire format
   {
     let request = null;
@@ -178,8 +209,9 @@ async function main() {
       apiKey: 'phc_test',
       fetchImpl: async (url, init) => { request = { url, body: JSON.parse(init.body) }; return { ok: true, status: 200 }; },
     });
-    await sink.send([{ event: 'app_started', distinctId: 'id-1', timestamp: '2026-12-13T00:00:00.000Z', properties: { os: 'win32' } }]);
+    await sink.send([{ uuid: '00000000-0000-4000-8000-000000000001', event: 'app_started', distinctId: 'id-1', timestamp: '2026-12-13T00:00:00.000Z', properties: { os: 'win32' } }]);
     check('events go to the batch endpoint', request.url === 'https://eu.i.posthog.com/batch/');
+    check('the event uuid is sent, so PostHog can drop a resend', request.body.batch[0].uuid === '00000000-0000-4000-8000-000000000001');
     const sent = request.body.batch[0].properties;
     check('no person profile is created', sent.$process_person_profile === false);
     check('no location is looked up from the IP', sent.$geoip_disable === true);
