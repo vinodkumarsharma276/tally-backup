@@ -32,6 +32,8 @@ const ERROR_CATEGORIES = [
 const ORIGINS = ['manual', 'scheduled', 'tray', 'catch-up', 'wizard', 'other'];
 const STORAGE_TYPES = ['google_drive', 'local', 's3', 'azure_blob', 'managed', 'smb', 'none', 'other'];
 const PROCESSES = ['main', 'renderer', 'child'];
+// Why "Connect Google" failed: 'timeout', 'denied', 'save_failed', 'cancelled', 'error'.
+const { AUTH_FAILURE_REASONS } = require('../src/utils/googleAuthOutcome');
 
 const SIZE_BUCKETS = ['0', '<1MB', '1-100MB', '100MB-1GB', '1-10GB', '10-100GB', '>100GB'];
 const COUNT_BUCKETS = ['0', '1', '2-5', '6-20', '21-100', '101-1k', '1k-10k', '>10k'];
@@ -84,7 +86,11 @@ const EVENTS = {
   sign_in_cancelled: {},
   signed_out: {},
   storage_connected: { storage_type: field.oneOf(STORAGE_TYPES) },
-  storage_connect_failed: { storage_type: field.oneOf(STORAGE_TYPES), exit_code: field.int },
+  storage_connect_failed: {
+    storage_type: field.oneOf(STORAGE_TYPES),
+    exit_code: field.int,
+    reason: field.oneOf(AUTH_FAILURE_REASONS),
+  },
   sources_changed: { sources: field.count, added: field.int, removed: field.int },
   onboarding_completed: { sources: field.count, storage_type: field.oneOf(STORAGE_TYPES) },
   backup_completed: { ...runFields, first_backup: field.bool, minutes_since_install: field.int },

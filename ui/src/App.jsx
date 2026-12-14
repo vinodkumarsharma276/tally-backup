@@ -876,6 +876,26 @@ function missingProfileFields(profile) {
   return (requiredProfileFields[profile.type] || []).filter((key) => !String(profile[key] || '').trim());
 }
 
+// How long "Connect Google" waits for the browser (AUTH_TIMEOUT_MS in
+// src/utils/googleAuthOutcome.js).
+const GOOGLE_AUTH_WAIT_MINUTES = 15;
+
+// Why a "Connect Google" run failed, keyed by the reason the desktop app sends.
+function googleAuthFailureMessage(reason) {
+  if (reason === 'timeout') {
+    return `Sign-in timed out — click Connect Google again. Finish it within ${GOOGLE_AUTH_WAIT_MINUTES} minutes, in a browser on this computer.`;
+  }
+  if (reason === 'denied') return 'Google did not allow the sign-in. Click Connect Google to try again, and choose Allow on the consent screen.';
+  if (reason === 'save_failed') return 'You signed in, but Backup Genie could not store the authorization. Check Activity logs, then click Connect Google again.';
+  return 'Google sign-in did not complete. Check Activity logs, then click Connect Google again.';
+}
+
+// "3:45 PM" from an ISO time.
+function clockTime(iso) {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+
 // Only providers proven end-to-end are offered; the rest stay visible but disabled.
 const SUPPORTED_PROVIDERS = ['google_drive', 'local'];
 const PROVIDER_CHOICES = [
@@ -925,7 +945,7 @@ function profileStatus(profile, googleAccount, hasSecret) {
   return hasSecret ? ['success', 'Ready'] : ['neutral', 'Needs credentials'];
 }
 
-function Storage({ config, setConfig, chooseDirectory, testStorage, verifyStorage, verifyingProfile, startGoogleAuth, testingProfile, notify, googleAccounts, dirty, saving, onSave }) {
+function Storage({ config, setConfig, chooseDirectory, testStorage, verifyStorage, verifyingProfile, startGoogleAuth, cancelGoogleAuth, googleAuthRuns = {}, testingProfile, notify, googleAccounts, dirty, saving, onSave }) {
   const profiles = config.storageProfiles || {};
   const secretStatus = config._secretStatus || { storageProfiles: {} };
   // A profile only becomes fixed once it has a backup history to protect.
@@ -1115,10 +1135,26 @@ function Storage({ config, setConfig, chooseDirectory, testStorage, verifyStorag
             {googleAccounts[name]?.error && (
               <div className="credential-note credential-error"><span>!</span>{googleAccounts[name].error}</div>
             )}
+            {/* Google sends the browser back to 127.0.0.1 on a port that is only
+                open while the app waits. Finishing late, or on another computer,
+                used to end on a "refused to connect" page with nothing here. */}
+            {profile.type === 'google_drive' && googleAuthRuns[name]?.status === 'waiting' && (
+              <div className="credential-note credential-waiting">
+                <span>…</span>
+                <div>
+                  Waiting for you to finish signing in to Google in your browser{googleAuthRuns[name].expiresAt ? ` (until ${clockTime(googleAuthRuns[name].expiresAt)})` : ''}.
+                  {' '}Use a browser on this computer — a sign-in finished on another device can’t reach Backup Genie.
+                  {' '}<button type="button" className="link-button" onClick={() => cancelGoogleAuth(name)}>Cancel</button>
+                </div>
+              </div>
+            )}
+            {profile.type === 'google_drive' && googleAuthRuns[name]?.status === 'failed' && (
+              <div className="credential-note credential-error"><span>!</span>{googleAuthFailureMessage(googleAuthRuns[name].reason)}</div>
+            )}
             {credentialsReady ? (
               <div className="credential-note credential-stored"><span>✓</span>Authorization is stored in the operating system credential vault.</div>
             ) : profile.type === 'google_drive' ? (
-              <div className="credential-note"><span>○</span>Click “Connect Google” and sign in with the account whose Drive should hold these backups.</div>
+              googleAuthRuns[name] ? null : <div className="credential-note"><span>○</span>Click “Connect Google” and sign in with the account whose Drive should hold these backups, in a browser on this computer.</div>
             ) : profile.type === 'local' ? null : (
               <div className="credential-note"><span>○</span>Enter credentials and save to move them into secure OS storage.</div>
             )}
@@ -1671,7 +1707,7 @@ function OnboardingWizard({ baseConfig, onSavedConfig, onFinish, operation, prog
     try {
       await persist(false);
       await api.startOperation({ type: 'auth-google' });
-      setTestResult({ ok: true, message: 'Google sign-in opened in your browser. Finish it, then Test connection.' });
+      setTestResult({ ok: true, message: `Google sign-in opened in your browser. Finish it on this computer within ${GOOGLE_AUTH_WAIT_MINUTES} minutes, then Test connection.` });
     } catch (error) {
       setTestResult({ ok: false, message: error.message });
     }
@@ -1958,6 +1994,9 @@ export default function App() {
   const [updateState, setUpdateState] = useState({ status: 'idle' });
   const [theme, setTheme] = useState(() => localStorage.getItem('bg-theme') || 'dark');
   const [googleAccounts, setGoogleAccounts] = useState({});
+  // "Connect Google" runs by profile: { status: 'waiting', expiresAt } while
+  // the browser is open, { status: 'failed', reason } after one that failed.
+  const [googleAuthRuns, setGoogleAuthRuns] = useState({});
   const [session, setSession] = useState({ signedIn: false, user: null });
   const [signingIn, setSigningIn] = useState(false);
   const [repoConflict, setRepoConflict] = useState(null);
@@ -2027,8 +2066,21 @@ export default function App() {
     });
     const unsubScheduler = api.onSchedulerState((state) => setSchedulerState(state));
     const unsubUpdate = api.onUpdateState((state) => setUpdateState(state));
+    Promise.resolve(api.getGoogleAuthStatus?.())
+      .then((runs) => (runs || []).forEach((run) => setGoogleAuthRuns((current) => ({ ...current, [run.profileName || '']: run }))))
+      .catch(() => {});
     const unsubAuth = api.onAuthState?.((state) => {
-      notify(state.status === 'success' ? 'Google account connected.' : 'Google sign-in did not complete.', state.status === 'success' ? 'success' : 'error');
+      const key = state.profileName || '';
+      setGoogleAuthRuns((current) => {
+        const next = { ...current };
+        if (state.status === 'waiting' || (state.status === 'failed' && state.reason !== 'cancelled')) next[key] = state;
+        else delete next[key];
+        return next;
+      });
+      if (state.status === 'waiting') return;
+      if (state.status === 'success') notify('Google account connected.');
+      else if (state.reason === 'cancelled') notify('Google sign-in cancelled.', 'error');
+      else notify(googleAuthFailureMessage(state.reason), 'error');
       refreshGoogleAccount(state.profileName || undefined);
     });
     const unsubRepo = api.onRepoConflict?.((payload) => setRepoConflict(payload));
@@ -2222,6 +2274,9 @@ export default function App() {
       await api.startOperation({ type: 'auth-google', profileName });
     } catch (error) { notify(error.message, 'error'); }
   };
+  const cancelGoogleAuth = async (profileName) => {
+    try { await api.cancelGoogleAuth?.(profileName); } catch { /* the sign-in may have finished already */ }
+  };
   const testStorage = async (name) => {
     setTestingProfile(name);
     try {
@@ -2317,7 +2372,7 @@ export default function App() {
   let content;
   if (page === 'overview') content = <Overview {...{ config, operation, progress, operationLogs, startBackup, startRestore, cancelOperation: api.cancelOperation, setPage, openFolder, runHistory, refreshHistory, lastRestorePath }} />;
   if (page === 'sources') content = <Sources {...{ config, setConfig, chooseDirectory, googleAccount, notify, openFolder, onRestore: openRestoreDialog, dirty, saving, onSave: save }} />;
-  if (page === 'storage') content = <Storage {...{ config, setConfig, chooseDirectory, testStorage, verifyStorage, verifyingProfile, startGoogleAuth, testingProfile, notify, googleAccounts, dirty, saving, onSave: save }} />;
+  if (page === 'storage') content = <Storage {...{ config, setConfig, chooseDirectory, testStorage, verifyStorage, verifyingProfile, startGoogleAuth, cancelGoogleAuth, googleAuthRuns, testingProfile, notify, googleAccounts, dirty, saving, onSave: save }} />;
   if (page === 'restore') content = <Restore {...{ config, onRestore: openRestoreDialog, openFolder }} />;
   if (page === 'logs') content = <Logs {...{ logs, refreshLogs, operationLogs }} />;
   if (page === 'settings') content = <Settings {...{ config, setConfig, testEmail, emailTesting, schedulerState, systemInfo, onOpenWizard: () => setShowWizard(true), updateState, checkForUpdates, installUpdate, openFolder, dirty, saving, onSave: save }} />;
