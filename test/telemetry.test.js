@@ -141,34 +141,32 @@ async function main() {
     fs.removeSync(dir);
   }
 
-  // ------------------------------------------------------------ tenant and person
+  // ------------------------------------------------------------ person
   {
     const dir = tempDir();
     const t = new Telemetry({ dataDir: dir, sink: fakeSink(), enabled: true });
     t.track('app_started', {});
     let [event] = t.readQueue();
     const installId = t.readState().installId;
-    check('with no account ID an install is in the shared consumer tenant', event.properties.tenant_id === 'consumer' && event.properties.tenant_type === 'consumer');
     check('before sign-in the person is the install', event.distinctId === installId && event.properties.install_id === installId && !('person_id' in event.properties));
+    check('no tenant is recorded', !('tenant_id' in event.properties) && !('tenant_type' in event.properties));
 
     const personId = '7d0f4a52-3c1e-4b8a-9f62-1a2b3c4d5e6f';
-    t.setIdentity({ tenantId: 'install-001', personId });
+    t.setIdentity({ personId });
     t.track('backup_completed', { origin: 'manual' });
     event = t.readQueue().pop();
-    check('a business install names its tenant', event.properties.tenant_id === 'install-001' && event.properties.tenant_type === 'business');
     check('a signed-in person is the person, by their random ID', event.distinctId === personId && event.properties.person_id === personId);
     check('and the install is still recorded', event.properties.install_id === installId);
 
-    t.setIdentity({ tenantId: PRIVATE[3], personId: 'google:1234567890' });
+    t.setIdentity({ personId: 'google:1234567890' });
     t.track('app_active', {});
     event = t.readQueue().pop();
-    check('an email cannot be passed off as a tenant ID', event.properties.tenant_id === 'consumer');
     check('a Google account id cannot be passed off as a person ID', event.distinctId === installId && !('person_id' in event.properties));
-    t.setIdentity({ tenantId: PRIVATE[0] });
-    check('nor can a path', t.identity.tenantId === 'consumer');
+    t.setIdentity({ personId: PRIVATE[3] });
+    check('nor can an email', t.identity.personId === null);
 
-    t.setIdentity({ tenantId: 'acme', personId });
-    t.setIdentity({ tenantId: 'acme' });
+    t.setIdentity({ personId });
+    t.setIdentity({});
     t.track('signed_out', {});
     check('after sign-out the person is the install again', t.readQueue().pop().distinctId === installId);
     fs.removeSync(dir);
