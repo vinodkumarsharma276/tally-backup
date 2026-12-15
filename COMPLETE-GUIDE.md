@@ -180,11 +180,9 @@ When it is on, the app sends whether backups and restores succeed, how they were
 how long they took, roughly how big they were (as a range), the kind of storage used, the
 app and Windows versions, setup steps completed, update results, and crashes. It never
 sends file or folder names, file contents, your email address or your computer's name.
-Each report names a tenant: the business account ID the app is set up with, or the shared
-`consumer` tenant for individuals and anyone without one. Once someone signs in it also
-carries their person ID, a random ID the control plane issues (never their email or Google
-account); until then the person is the install, whose random id is kept in
-`data/telemetry-state.json`. The [privacy policy](site/public/privacy.html) has the full list.
+Once someone signs in, each report carries their person ID, a random ID the control plane
+issues (never their email or Google account); until then the person is the install, whose
+random id is kept in `data/telemetry-state.json`. The [privacy policy](site/public/privacy.html) has the full list.
 
 ## Text size
 

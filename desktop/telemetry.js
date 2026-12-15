@@ -5,7 +5,7 @@ const fs = require('fs-extra');
 const crypto = require('crypto');
 
 /**
- * Opt-in usage telemetry, linked to the tenant and the signed-in person.
+ * Opt-in usage telemetry, linked to the signed-in person.
  *
  * Nothing is recorded until the user says yes, and the privacy policy lists
  * every field below. That promise is kept here, not at the call sites:
@@ -16,8 +16,6 @@ const crypto = require('crypto');
  *    Drive id has nowhere to go even if a caller passes one.
  *  - Sizes and counts are sent as ranges, not exact values.
  *  - Errors are reduced to a category; their messages contain paths.
- *  - Every event names its tenant: a business's account ID, or "consumer",
- *    which all individual installs share.
  *  - Once someone signs in, events carry their person ID: a random UUID the
  *    control plane issues for this purpose, never their email, name or Google
  *    account number. Until then the person is the install.
@@ -47,13 +45,8 @@ const FRAME = /^[A-Za-z0-9_.-]{1,60}\.(?:js|jsx|cjs|mjs):\d{1,6}$/;
 // Constructor names of built-in errors, e.g. "TypeError".
 const ERROR_NAME = /^[A-Z][A-Za-z]{0,40}$/;
 const SHORT_TOKEN = /^[a-z][a-z0-9_-]{0,40}$/;
-// A business's account ID on the control plane, e.g. "install-001". No "@",
-// spaces or slashes, so an email address or a path is refused.
-const TENANT_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 // The random person ID the control plane issues; never the Google account id.
 const PERSON_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-// Every individual (B2C) install, and any install with no account ID, shares it.
-const CONSUMER_TENANT = 'consumer';
 
 const field = {
   bool: { check: (v) => typeof v === 'boolean' },
@@ -267,17 +260,16 @@ class Telemetry {
     this.now = now;
     this.log = log;
     this.flushing = null;
-    this.identity = { tenantId: CONSUMER_TENANT, personId: null };
+    this.identity = { personId: null };
   }
 
   /**
-   * Who the events are about: the tenant (a business's account ID, or the one
-   * shared consumer tenant) and the signed-in person. Values that do not look
-   * like an ID are dropped, so an email or a name cannot get through here.
+   * Who the events are about: the signed-in person, by the random person ID.
+   * A value that does not look like one is dropped, so an email, a name or a
+   * Google account id cannot get through here.
    */
-  setIdentity({ tenantId, personId } = {}) {
+  setIdentity({ personId } = {}) {
     this.identity = {
-      tenantId: typeof tenantId === 'string' && TENANT_ID.test(tenantId) ? tenantId : CONSUMER_TENANT,
       personId: typeof personId === 'string' && PERSON_ID.test(personId) ? personId : null,
     };
     return this.identity;
@@ -339,7 +331,7 @@ class Telemetry {
         return false;
       }
       const { installId } = this.installId();
-      const { tenantId, personId } = this.identity;
+      const { personId } = this.identity;
       const event = {
         // PostHog keeps one event per uuid, so a batch sent again after a
         // quit mid-upload is not counted twice.
@@ -351,8 +343,6 @@ class Telemetry {
         properties: {
           ...this.context,
           ...properties,
-          tenant_id: tenantId,
-          tenant_type: tenantId === CONSUMER_TENANT ? 'consumer' : 'business',
           install_id: installId,
           ...(personId ? { person_id: personId } : {}),
         },
@@ -462,7 +452,6 @@ module.exports = {
   PostHogSink,
   EVENTS,
   ERROR_CATEGORIES,
-  CONSUMER_TENANT,
   sanitize,
   sanitizeContext,
   sizeBucket,
