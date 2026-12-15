@@ -112,6 +112,7 @@ async function main() {
   await new Promise((resolve) => server.once('listening', resolve));
 
   let session = null;
+  let personId = null;
   await check('sign-in creates a user and returns a session', async () => {
     const response = await request(server, 'POST', '/v1/auth/google', {
       idToken: 'token',
@@ -120,6 +121,9 @@ async function main() {
     assert.strictEqual(response.status, 200);
     assert.ok(response.body.token, 'expected a session token');
     assert.strictEqual(response.body.user.email, 'owner@example.com');
+    assert.match(response.body.user.personId, /^[0-9a-f-]{36}$/, 'expected a random person id for usage data');
+    assert.ok(!response.body.user.personId.includes('1234567890'), 'the person id must not carry the Google account number');
+    personId = response.body.user.personId;
     session = response.body.token;
   });
 
@@ -139,6 +143,7 @@ async function main() {
     const response = await request(server, 'GET', '/v1/me', null, session);
     assert.strictEqual(response.body.user.id, 'google:1234567890');
     assert.strictEqual(response.body.devices.length, 2);
+    assert.strictEqual(response.body.user.personId, personId, 'the person id stays the same across sign-ins');
   });
 
   await check('rejects a request without a session', async () => {

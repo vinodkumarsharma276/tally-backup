@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BrandMark } from '../../shared/Brand.jsx';
 import edition from '../../shared/edition.json';
+import TEXT_SIZES from '../../shared/text-sizes.json';
 
 const api = window.tallyDesktop;
 
@@ -1250,7 +1251,33 @@ function Logs({ logs, refreshLogs, operationLogs }) {
   return <div className="page-stack"><div className="page-title-row"><div><span className="eyebrow">Diagnostics</span><h2>Activity logs</h2><p>Readable operational history for troubleshooting and support.</p></div><Button variant="secondary" onClick={refreshLogs}>Refresh logs</Button></div><section className="log-viewer">{lines.length ? lines.map((line, index) => <div className="log-line" key={`${index}-${line}`}><span>{String(index + 1).padStart(3, '0')}</span><code>{line}</code></div>) : <EmptyState title="No logs yet" text="Run a backup or storage test to see activity here." />}</section></div>;
 }
 
-function Settings({ config, setConfig, testEmail, emailTesting, schedulerState, systemInfo, onOpenWizard, updateState, checkForUpdates, installUpdate, openFolder, dirty, saving, onSave }) {
+function TextSizeSetting({ value, onChange }) {
+  return (
+    <section className="card">
+      <div className="section-heading"><div><span className="eyebrow">Appearance</span><h3>Text size</h3></div></div>
+      <div className="text-size-options" role="radiogroup" aria-label="Text size">
+        {TEXT_SIZES.map((size) => (
+          <button
+            key={size.id}
+            type="button"
+            role="radio"
+            aria-checked={value === size.id}
+            className={cx('text-size-option', value === size.id && 'selected')}
+            onClick={() => onChange(size.id)}
+          >
+            {/* The sample is drawn at its own relative size, so each option previews itself. */}
+            <span className="text-size-sample" style={{ fontSize: `${Math.round(15 * size.zoom)}px` }}>Aa</span>
+            <strong>{size.label}</strong>
+            <span>{Math.round(size.zoom * 100)}%</span>
+          </button>
+        ))}
+      </div>
+      <span className="field-hint">Applies straight away, to every page, and is remembered on this computer. Shortcuts: Ctrl + = larger, Ctrl + − smaller, Ctrl + 0 default. Ctrl + mouse wheel works too.</span>
+    </section>
+  );
+}
+
+function Settings({ config, setConfig, testEmail, emailTesting, schedulerState, systemInfo, onOpenWizard, updateState, checkForUpdates, installUpdate, openFolder, dirty, saving, onSave, textSize, onTextSizeChange }) {
   const backup = config.backup || {};
   const retention = config.retention || {};
   const email = config.email || {};
@@ -1264,6 +1291,7 @@ function Settings({ config, setConfig, testEmail, emailTesting, schedulerState, 
   const updateSmtp = (patch) => updateEmail({ smtp: { ...smtp, ...patch } });
   const updateAuth = (patch) => updateSmtp({ auth: { ...auth, ...patch } });
   return <div className="page-stack"><div className="page-title-row"><div><span className="eyebrow">Preferences</span><h2>Settings</h2><p>Control backup timing, retention, concurrency, and notifications.</p></div><SaveBar dirty={dirty} saving={saving} onSave={onSave} /></div>
+    <TextSizeSetting value={textSize} onChange={onTextSizeChange} />
     <section className="card"><div className="section-heading"><div><span className="eyebrow">Desktop behavior</span><h3>Tray & startup</h3></div><div className="section-heading-actions"><Button variant="secondary" onClick={onOpenWizard}>Re-run setup</Button><Pill tone={schedulerState?.enabled ? 'success' : 'neutral'}>{schedulerState?.enabled ? `${schedulerState.jobs.length} schedules active` : 'Schedules paused'}</Pill></div></div>
       <div className="preference-list">
         <label className="preference-row"><div><strong>Start when I sign into Windows</strong><span>Launch hidden in the notification area so scheduled backups can run.</span></div><label className="toggle"><input type="checkbox" checked={desktop.autoStart !== false} onChange={(event) => updateDesktop({ autoStart: event.target.checked })} /><span /></label></label>
@@ -1294,8 +1322,8 @@ function Settings({ config, setConfig, testEmail, emailTesting, schedulerState, 
       )}
       <div className="form-grid"><Field label="Default recipients" value={email.to || ''} onChange={(event) => updateEmail({ to: event.target.value })} hint="Used when a backup source sets no recipients of its own. Separate several with commas." /><Field label="Subject" value={email.subject || ''} onChange={(event) => updateEmail({ subject: event.target.value })} /></div>
       <div className="card-footer"><Button variant="secondary" busy={emailTesting} onClick={testEmail}>Send test email</Button></div></section>
-    {systemInfo?.telemetryAvailable && <section className="card"><div className="section-heading"><div><span className="eyebrow">Privacy</span><h3>Anonymous usage data</h3></div><label className="toggle"><input type="checkbox" checked={config.telemetry?.enabled === true} onChange={(event) => setConfig((current) => ({ ...current, telemetry: { ...current.telemetry, enabled: event.target.checked, decidedAt: new Date().toISOString() } }))} /><span /></label></div>
-      <p className="telemetry-explainer">When this is on, Backup Genie tells us whether backups and restores succeed, roughly how large and how long they are, which version you run, and when the app crashes. It never sends file names, folder names, file contents, your email address or your computer's name. Turning it off deletes anything not yet sent. The full list is in our privacy policy.</p>
+    {systemInfo?.telemetryAvailable && <section className="card"><div className="section-heading"><div><span className="eyebrow">Privacy</span><h3>Usage data</h3></div><label className="toggle"><input type="checkbox" checked={config.telemetry?.enabled === true} onChange={(event) => setConfig((current) => ({ ...current, telemetry: { ...current.telemetry, enabled: event.target.checked, decidedAt: new Date().toISOString() } }))} /><span /></label></div>
+      <p className="telemetry-explainer">When this is on, Backup Genie tells us whether backups and restores succeed, roughly how large and how long they are, which version you run, and when the app crashes. Each report names your organisation's account ID (or the shared consumer group if you have none) and, once you sign in, a random ID for you, so we can see how Backup Genie works for each customer. It never sends file names, folder names, file contents, your email address, your name or your computer's name. Turning it off deletes anything not yet sent. The full list is in our privacy policy.</p>
     </section>}
     <section className="card"><div className="section-heading"><div><span className="eyebrow">Maintenance</span><h3>Updates</h3></div><Pill tone={updateState?.status === 'downloaded' ? 'success' : updateState?.status === 'error' ? 'warn' : 'neutral'}>{({ idle: 'Up to date', none: 'Up to date', checking: 'Checking…', available: 'Downloading', downloading: 'Downloading', downloaded: 'Ready to install', error: 'Check failed', unsupported: 'Installed app only' }[updateState?.status] || 'Up to date')}</Pill></div>
       <div className="preference-list">
@@ -1989,6 +2017,19 @@ export default function App() {
     localStorage.setItem('bg-theme', theme);
   }, [theme]);
 
+  // The main process owns the text size and applies it as page zoom; this only
+  // mirrors it, so the Ctrl+/- shortcuts and Ctrl+wheel stay in step with Settings.
+  const [textSize, setTextSize] = useState('default');
+  useEffect(() => {
+    Promise.resolve(api.getTextSize?.()).then((size) => size && setTextSize(size)).catch(() => {});
+    const unsubscribe = api.onTextSizeChange?.((size) => setTextSize(size));
+    return () => unsubscribe?.();
+  }, []);
+  const changeTextSize = (size) => {
+    setTextSize(size);
+    Promise.resolve(api.setTextSize?.(size)).catch((error) => notify(error.message, 'error'));
+  };
+
   const notify = (message, tone = 'success') => {
     setToast({ message: plainMessage(message), tone });
     window.setTimeout(() => setToast(null), 4200);
@@ -2320,7 +2361,7 @@ export default function App() {
   if (page === 'storage') content = <Storage {...{ config, setConfig, chooseDirectory, testStorage, verifyStorage, verifyingProfile, startGoogleAuth, testingProfile, notify, googleAccounts, dirty, saving, onSave: save }} />;
   if (page === 'restore') content = <Restore {...{ config, onRestore: openRestoreDialog, openFolder }} />;
   if (page === 'logs') content = <Logs {...{ logs, refreshLogs, operationLogs }} />;
-  if (page === 'settings') content = <Settings {...{ config, setConfig, testEmail, emailTesting, schedulerState, systemInfo, onOpenWizard: () => setShowWizard(true), updateState, checkForUpdates, installUpdate, openFolder, dirty, saving, onSave: save }} />;
+  if (page === 'settings') content = <Settings {...{ config, setConfig, testEmail, emailTesting, schedulerState, systemInfo, onOpenWizard: () => setShowWizard(true), updateState, checkForUpdates, installUpdate, openFolder, dirty, saving, onSave: save, textSize, onTextSizeChange: changeTextSize }} />;
 
   return (
     <div className="app-shell">
@@ -2367,11 +2408,11 @@ export default function App() {
           <div className="update-banner telemetry-banner">
             <span className="update-dot" />
             <div className="update-banner-text">
-              <strong>Help improve Backup Genie?</strong> Share anonymous data on whether backups succeed, how long they take, and crashes.
-              Never file or folder names, contents, or your email.
+              <strong>Help improve Backup Genie?</strong> Share usage data on whether backups succeed, how long they take, and crashes, linked to your organisation and a random ID for you.
+              Never file or folder names, contents, your name or your email.
             </div>
             <Button variant="secondary" onClick={() => decideTelemetry(false)}>No thanks</Button>
-            <Button variant="primary" onClick={() => decideTelemetry(true)}>Share anonymous data</Button>
+            <Button variant="primary" onClick={() => decideTelemetry(true)}>Share usage data</Button>
           </div>
         )}
         <div className="content">{content}</div>

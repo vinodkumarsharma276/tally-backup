@@ -126,6 +126,16 @@ function createApp({ config, store, vendingProvider, billingProvider, audit = ne
 
   const auth = requireAuth(config);
 
+  // What the app is told about a signed-in user. personId is the random id the
+  // app puts on its usage data; it carries nothing about the Google account.
+  const publicUser = (user) => ({
+    id: user.id,
+    personId: user.personId || null,
+    email: user.email,
+    name: user.name,
+    picture: user.picture,
+  });
+
   // Sign in with Google. Identity only: no backup data or credentials are sent.
   app.post('/v1/auth/google', async (req, res, next) => {
     try {
@@ -167,7 +177,7 @@ function createApp({ config, store, vendingProvider, billingProvider, audit = ne
       res.json({
         token: issueUserToken(config, user),
         tokenType: 'Bearer',
-        user: { id: user.id, email: user.email, name: user.name, picture: user.picture },
+        user: publicUser(user),
       });
     } catch (error) {
       next(error);
@@ -181,7 +191,7 @@ function createApp({ config, store, vendingProvider, billingProvider, audit = ne
       const user = await store.getUser(req.claims.sub);
       if (!user) return res.status(404).json({ error: 'user not found' });
       res.json({
-        user: { id: user.id, email: user.email, name: user.name, picture: user.picture },
+        user: publicUser(user),
         devices: await store.listDevices(user.id),
       });
     } catch (error) {

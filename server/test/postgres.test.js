@@ -116,8 +116,19 @@ async function main() {
       const second = await store.upsertUser({ providerSubject: '42', email: 'a@example.com', name: 'A B', picture: 'p' });
       assert.strictEqual(first.id, 'google:42');
       assert.strictEqual(second.id, first.id);
+      assert.match(first.personId, /^[0-9a-f-]{36}$/);
+      assert.strictEqual(second.personId, first.personId, 'the person id is kept across sign-ins');
       assert.strictEqual((await store.getUser('google:42')).name, 'A B');
       assert.strictEqual(await store.getUser('google:nobody'), null);
+    });
+
+    await check('a user from before person ids gets one, once', async () => {
+      await store.pool.query("INSERT INTO users (id, provider, provider_subject, email) VALUES ('google:old', 'google', 'old', 'o@example.com')");
+      const first = await store.getUser('google:old');
+      assert.match(first.personId, /^[0-9a-f-]{36}$/);
+      assert.strictEqual((await store.getUser('google:old')).personId, first.personId);
+      const signedIn = await store.upsertUser({ providerSubject: 'old', email: 'o@example.com', name: 'O', picture: null });
+      assert.strictEqual(signedIn.personId, first.personId, 'signing in keeps the id already given');
     });
 
     await check('devices are listed per user and updated in place', async () => {

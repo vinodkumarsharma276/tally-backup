@@ -66,6 +66,14 @@ async function saveSession({ token, user }) {
   return { signedIn: true, user };
 }
 
+/** Refreshes the cached user (e.g. a person ID added later); the token is untouched. */
+async function updateSessionUser(user) {
+  const cached = await fs.readJson(sessionFile()).catch(() => null);
+  if (!cached || !cached.user || !user) return readSession();
+  await fs.writeJson(sessionFile(), { ...cached, user: { ...cached.user, ...user } }, { spaces: 2 });
+  return readSession();
+}
+
 async function clearSession() {
   await deleteSecret(TOKEN_ACCOUNT).catch(() => {});
   await fs.remove(sessionFile()).catch(() => {});
@@ -77,4 +85,4 @@ async function sessionToken() {
   return getSecret(TOKEN_ACCOUNT, { required: false });
 }
 
-module.exports = { readSession, saveSession, clearSession, sessionToken, deviceIdentity, sessionView };
+module.exports = { readSession, saveSession, updateSessionUser, clearSession, sessionToken, deviceIdentity, sessionView };

@@ -1,0 +1,6 @@
+[
+  { "id": "default", "label": "Default", "zoom": 1 },
+  { "id": "large", "label": "Large", "zoom": 1.15 },
+  { "id": "larger", "label": "Larger", "zoom": 1.3 },
+  { "id": "largest", "label": "Largest", "zoom": 1.5 }
+]
