@@ -1,5 +1,6 @@
 'use strict';
 
+const crypto = require('crypto');
 const { hashLicense, verifyLicense } = require('../util/hash');
 
 // Default plan catalogue (quota in bytes). Tune for real pricing.
@@ -120,7 +121,13 @@ class MemoryStore {
 
   async upsertUser({ provider = 'google', providerSubject, email, name, picture }) {
     const id = `${provider}:${providerSubject}`;
-    const existing = this.users.get(id) || { id, provider, providerSubject, createdAt: new Date().toISOString() };
+    const existing = this.users.get(id) || {
+      id,
+      provider,
+      providerSubject,
+      personId: crypto.randomUUID(),
+      createdAt: new Date().toISOString(),
+    };
     const merged = { ...existing, email, name, picture, lastSeenAt: new Date().toISOString() };
     this.users.set(id, merged);
     return merged;

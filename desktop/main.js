@@ -35,7 +35,8 @@ const { acceptRepository } = require('../src/versioning/RepoMarker');
 const { googleConfigFor, hasOwnAccount, connectTokenRef } = require('../src/utils/googleAuth');
 const { googleAccountLookupFailure } = require('../src/utils/googleAuthError');
 const { signInWithGoogle, cancelSignIn } = require('./googleSignIn');
-const { readSession, saveSession, clearSession, deviceIdentity, sessionView } = require('./session');
+const { readSession, saveSession, updateSessionUser, clearSession, sessionToken, deviceIdentity, sessionView } = require('./session');
+const { resolveRelayIdentity } = require('../src/utils/reportEmail');
 const {
   normalizeTextSize,
   zoomFor,
@@ -196,6 +197,8 @@ async function saveConfig(submittedConfig) {
   validateConfig(secured.config);
   await writeConfigAtomic(target, secured.config);
   applyTelemetryConsent(secured.config);
+  // The account ID may have been entered or changed: later events follow it.
+  applyTelemetryIdentity(secured.config, await readSession().catch(() => null));
   trackConfigChanges(previous, secured.config);
   await applyDesktopSettings(secured.config);
   await configureSchedules(secured.config);
@@ -477,6 +480,37 @@ function track(name, props) {
   if (telemetry) telemetry.track(name, props);
 }
 
+// The tenant is the business account ID this install is set up with (hosted
+// storage or the company email relay). With none, it is the shared consumer
+// tenant. The person is whoever is signed in, by the control plane's random
+// person ID.
+function applyTelemetryIdentity(config, session) {
+  if (!telemetry) return;
+  telemetry.setIdentity({
+    tenantId: resolveRelayIdentity(config)?.tenantId,
+    personId: session?.signedIn ? session.user?.personId : null,
+  });
+}
+
+// A session saved before person IDs existed has none. Ask the service once;
+// if it cannot be reached, events stay under the install until next time.
+async function ensureSessionPersonId(config, session) {
+  if (!session?.signedIn || session.user?.personId) return session;
+  const serviceUrl = accountServiceUrl(config);
+  const token = await sessionToken().catch(() => null);
+  if (!serviceUrl || !token) return session;
+  try {
+    const response = await wakingFetch(`${serviceUrl.replace(/\/$/, '')}/v1/me`, {
+      headers: { authorization: `Bearer ${token}` },
+    }, { timeoutMs: 15000 });
+    const body = (await response.json().catch(() => null)) || {};
+    if (!response.ok || !body.user?.personId) return session;
+    return await updateSessionUser({ personId: body.user.personId });
+  } catch {
+    return session;
+  }
+}
+
 // Minutes since this install first wrote its config: the clock that
 // time-to-first-backup is measured on.
 function minutesSinceInstall() {
@@ -494,7 +528,7 @@ function applyTelemetryConsent(config) {
   const wanted = config.telemetry?.enabled === true;
   if (wanted === telemetry.enabled) return;
   telemetry.setEnabled(wanted);
-  appendDesktopLog(`Anonymous usage data ${wanted ? 'turned on' : 'turned off; anything not yet sent was deleted'}.`);
+  appendDesktopLog(`Usage data ${wanted ? 'turned on' : 'turned off; anything not yet sent was deleted'}.`);
   if (wanted) telemetry.flush().catch(() => {});
 }
 
@@ -528,12 +562,19 @@ function trackDailyActivity(config) {
 async function startTelemetry() {
   const config = await loadConfig();
   initTelemetry(config);
+  const session = await readSession().catch(() => ({ signedIn: false }));
+  applyTelemetryIdentity(config, session);
+  if (telemetry.active && session.signedIn && !session.user?.personId) {
+    // Not awaited: the window must not wait for a sleeping service to wake.
+    ensureSessionPersonId(config, session)
+      .then((refreshed) => applyTelemetryIdentity(config, refreshed))
+      .catch(() => {});
+  }
   if (telemetry.active) {
     const state = telemetry.readState();
     const version = app.getVersion();
     if (state.lastVersion && state.lastVersion !== version) track('app_updated', { from_version: state.lastVersion });
     if (state.lastVersion !== version) telemetry.writeState({ lastVersion: version });
-    const session = await readSession().catch(() => ({ signedIn: false }));
     const minutes = minutesSinceInstall();
     track('app_started', {
       days_since_install: minutes === undefined ? undefined : Math.floor(minutes / 1440),
@@ -1414,12 +1455,17 @@ function registerIpc() {
   ipcMain.handle('session:get', async () => describeSession());
   ipcMain.handle('session:sign-out', async () => {
     appendDesktopLog('Signed out of Backup Genie account.');
+    // Recorded as the person who signed out; later events belong to the install.
     track('signed_out');
-    return describeSession(await clearSession());
+    const cleared = await clearSession();
+    applyTelemetryIdentity(await loadConfig(), cleared);
+    return describeSession(cleared);
   });
   ipcMain.handle('session:sign-in', async () => {
     try {
       const session = await signInToAccount();
+      // From here on, events belong to this person.
+      applyTelemetryIdentity(await loadConfig(), session);
       track('sign_in_completed');
       return await describeSession(session);
     } catch (error) {

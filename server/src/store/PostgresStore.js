@@ -1,5 +1,6 @@
 'use strict';
 
+const crypto = require('crypto');
 const { hashLicense, verifyLicense } = require('../util/hash');
 const { DEFAULT_PLANS } = require('./MemoryStore');
 const { createPgPool } = require('./pgPool');
@@ -50,6 +51,9 @@ class PostgresStore {
         created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
         last_seen_at TIMESTAMPTZ NOT NULL DEFAULT now()
       );
+      -- A random id for usage data, so it never carries the Google account
+      -- number that users.id is built from. Added after launch, hence ALTER.
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS person_id TEXT;
       CREATE TABLE IF NOT EXISTS devices (
         user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
         id TEXT NOT NULL,
@@ -203,6 +207,7 @@ class PostgresStore {
       id: row.id,
       provider: row.provider,
       providerSubject: row.provider_subject,
+      personId: row.person_id,
       email: row.email,
       name: row.name,
       picture: row.picture,
@@ -213,17 +218,27 @@ class PostgresStore {
 
   async upsertUser({ provider = 'google', providerSubject, email, name, picture }) {
     const id = `${provider}:${providerSubject}`;
+    // The person id is set once and kept; users from before it existed get
+    // one on their next sign-in.
     const { rows } = await this.pool.query(
-      'INSERT INTO users (id, provider, provider_subject, email, name, picture) VALUES ($1, $2, $3, $4, $5, $6) ' +
+      'INSERT INTO users (id, provider, provider_subject, email, name, picture, person_id) VALUES ($1, $2, $3, $4, $5, $6, $7) ' +
       'ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email, name = EXCLUDED.name, picture = EXCLUDED.picture, ' +
-      'last_seen_at = now() RETURNING *',
-      [id, provider, String(providerSubject), email || null, name || null, picture || null]
+      'person_id = COALESCE(users.person_id, EXCLUDED.person_id), last_seen_at = now() RETURNING *',
+      [id, provider, String(providerSubject), email || null, name || null, picture || null, crypto.randomUUID()]
     );
     return this._rowToUser(rows[0]);
   }
 
   async getUser(id) {
     const { rows } = await this.pool.query('SELECT * FROM users WHERE id = $1', [id]);
+    if (rows[0] && !rows[0].person_id) {
+      // Signed up before person ids existed: give them one now, once.
+      const updated = await this.pool.query(
+        'UPDATE users SET person_id = COALESCE(person_id, $2) WHERE id = $1 RETURNING *',
+        [id, crypto.randomUUID()]
+      );
+      return this._rowToUser(updated.rows[0]);
+    }
     return this._rowToUser(rows[0]);
   }
 

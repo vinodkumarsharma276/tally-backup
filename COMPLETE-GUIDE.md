@@ -10,7 +10,7 @@ Everything needed to install, configure, run and restore Backup Genie.
 6. [Scheduling](#scheduling)
 7. [Restoring](#restoring)
 8. [Email reports](#email-reports)
-9. [Anonymous usage data](#anonymous-usage-data)
+9. [Usage data](#usage-data)
 10. [Text size](#text-size)
 11. [Where your files live](#where-your-files-live)
 12. [Configuration reference](#configuration-reference)
@@ -170,9 +170,9 @@ chunks, amount actually uploaded, duration, restore points retained, the next sc
 run, and a link to the storage folder for every enabled source. Success and failure
 reports can be toggled independently.
 
-## Anonymous usage data
+## Usage data
 
-The first time you open the app it asks whether you will share anonymous usage data with
+The first time you open the app it asks whether you will share usage data with
 us. Nothing is sent unless you say yes; change your mind at any time under
 **Settings → Privacy**. Turning it off deletes anything recorded but not yet sent.
 
@@ -180,8 +180,11 @@ When it is on, the app sends whether backups and restores succeed, how they were
 how long they took, roughly how big they were (as a range), the kind of storage used, the
 app and Windows versions, setup steps completed, update results, and crashes. It never
 sends file or folder names, file contents, your email address or your computer's name.
-Each install is identified only by a random id kept in `data/telemetry-state.json`, not
-linked to your account. The [privacy policy](site/public/privacy.html) has the full list.
+Each report names a tenant: the business account ID the app is set up with, or the shared
+`consumer` tenant for individuals and anyone without one. Once someone signs in it also
+carries their person ID, a random ID the control plane issues (never their email or Google
+account); until then the person is the install, whose random id is kept in
+`data/telemetry-state.json`. The [privacy policy](site/public/privacy.html) has the full list.
 
 ## Text size
 
