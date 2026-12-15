@@ -1610,6 +1610,7 @@ app.on('before-quit', () => {
   appendDesktopLog('Desktop shutting down; scheduled jobs will not run until it is reopened.');
   clearSchedules();
   if (currentOperation) currentOperation.child.kill('SIGTERM');
-  // Not awaited: quitting is not held up. Unsent events stay queued on disk.
+  // Not awaited: quitting is not held up. The batch stays on disk until the
+  // upload succeeds, so one cut short by the exit goes on the next launch.
   if (telemetry) telemetry.flush().catch(() => {});
 });

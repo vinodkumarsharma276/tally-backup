@@ -210,6 +210,8 @@ class PostHogSink {
         body: JSON.stringify({
           api_key: this.apiKey,
           batch: events.map((event) => ({
+            // Events queued before uuids were added have none; PostHog makes one.
+            ...(event.uuid ? { uuid: event.uuid } : {}),
             event: event.event,
             timestamp: event.timestamp,
             properties: {
@@ -241,6 +243,9 @@ class Telemetry {
    */
   constructor({ dataDir, sink, context = {}, enabled = false, allowSend = true, maxQueue = 1000, now = () => new Date(), log = () => {} }) {
     this.queueFile = path.join(dataDir, 'telemetry-queue.jsonl');
+    // A batch being uploaded. It stays on disk until the upload succeeds, so a
+    // process that quits or dies mid-upload sends it on the next launch.
+    this.sendingFile = path.join(dataDir, 'telemetry-sending.jsonl');
     this.stateFile = path.join(dataDir, 'telemetry-state.json');
     this.sink = sink;
     this.context = sanitizeContext(context);
@@ -288,6 +293,7 @@ class Telemetry {
     this.enabled = !!enabled;
     if (!this.enabled) {
       fs.removeSync(this.queueFile);
+      fs.removeSync(this.sendingFile);
       fs.removeSync(this.stateFile);
       return;
     }
@@ -308,6 +314,9 @@ class Telemetry {
       }
       const { installId } = this.installId();
       const event = {
+        // PostHog keeps one event per uuid, so a batch sent again after a
+        // quit mid-upload is not counted twice.
+        uuid: crypto.randomUUID(),
         event: name,
         distinctId: installId,
         timestamp: this.now().toISOString(),
@@ -325,42 +334,32 @@ class Telemetry {
   }
 
   readQueue() {
-    let text = '';
-    try {
-      text = fs.readFileSync(this.queueFile, 'utf8');
-    } catch {
-      return [];
-    }
-    const events = [];
-    for (const line of text.split('\n')) {
-      if (!line.trim()) continue;
-      try {
-        events.push(JSON.parse(line));
-      } catch {
-        // A line torn by a crash mid-write is skipped, not fatal.
-      }
-    }
-    return events;
+    return readEvents(this.queueFile);
   }
 
-  /** Sends what is queued. Kept on disk if sending fails; capped at maxQueue. */
+  /** Sends what is queued. Kept on disk until it is sent; capped at maxQueue. */
   async flush() {
     if (this.flushing) return this.flushing;
     this.flushing = (async () => {
       if (!this.active || !this.allowSend) return { sent: 0 };
-      let events = this.readQueue();
+      // A batch left by a process that quit mid-upload goes first.
+      let events = [...readEvents(this.sendingFile), ...this.readQueue()];
       if (!events.length) return { sent: 0 };
       if (events.length > this.maxQueue) events = events.slice(-this.maxQueue);
-      // Take the batch off disk before sending, so events recorded during the
-      // upload are not lost when the queue is rewritten.
+      // Move the batch out of the queue before sending, so events recorded
+      // during the upload are not lost when the queue is rewritten. Moved, not
+      // deleted: quitting does not wait for the upload, and the batch must
+      // survive that.
+      writeEvents(this.sendingFile, events);
       fs.removeSync(this.queueFile);
       try {
         for (let i = 0; i < events.length; i += 100) await this.sink.send(events.slice(i, i + 100));
+        fs.removeSync(this.sendingFile);
         return { sent: events.length };
       } catch (error) {
-        const arrived = this.readQueue();
-        const kept = [...events, ...arrived].slice(-this.maxQueue);
-        fs.writeFileSync(this.queueFile, kept.map((event) => JSON.stringify(event)).join('\n') + '\n');
+        const kept = [...events, ...this.readQueue()].slice(-this.maxQueue);
+        writeEvents(this.queueFile, kept);
+        fs.removeSync(this.sendingFile);
         this.log(`Telemetry: upload failed, ${kept.length} event(s) kept for later (${classifyError(error)}).`);
         return { sent: 0, error };
       }
@@ -371,6 +370,30 @@ class Telemetry {
       this.flushing = null;
     }
   }
+}
+
+function writeEvents(file, events) {
+  fs.ensureDirSync(path.dirname(file));
+  fs.writeFileSync(file, events.map((event) => JSON.stringify(event)).join('\n') + '\n');
+}
+
+function readEvents(file) {
+  let text = '';
+  try {
+    text = fs.readFileSync(file, 'utf8');
+  } catch {
+    return [];
+  }
+  const events = [];
+  for (const line of text.split('\n')) {
+    if (!line.trim()) continue;
+    try {
+      events.push(JSON.parse(line));
+    } catch {
+      // A line torn by a crash mid-write is skipped, not fatal.
+    }
+  }
+  return events;
 }
 
 function sanitizeContext(context) {
