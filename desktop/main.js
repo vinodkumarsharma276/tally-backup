@@ -36,6 +36,15 @@ const { googleConfigFor, hasOwnAccount, connectTokenRef } = require('../src/util
 const { googleAccountLookupFailure } = require('../src/utils/googleAuthError');
 const { signInWithGoogle, cancelSignIn } = require('./googleSignIn');
 const { readSession, saveSession, clearSession, deviceIdentity, sessionView } = require('./session');
+const {
+  normalizeTextSize,
+  zoomFor,
+  stepTextSize,
+  readTextSize,
+  writeTextSize,
+  textSizeShortcut,
+  DEFAULT_TEXT_SIZE,
+} = require('./textSize');
 const { accountServiceUrl } = require('./accountService');
 const { wakingFetch } = require('../src/utils/wakingFetch');
 const {
@@ -944,6 +953,51 @@ function emit(channel, payload) {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload);
 }
 
+// Text size (Settings → Appearance). See textSize.js for why the main process
+// owns it and why it lives outside config.json.
+let textSize = DEFAULT_TEXT_SIZE;
+let lastWheelZoomAt = 0;
+
+function displayPrefsPath() {
+  return path.join(configPathManager.dataDir, 'display.json');
+}
+
+function applyTextSize() {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.setZoomFactor(zoomFor(textSize));
+}
+
+async function setTextSize(value) {
+  textSize = normalizeTextSize(value);
+  applyTextSize();
+  emit('display:text-size', textSize);
+  await writeTextSize(displayPrefsPath(), textSize).catch((error) =>
+    appendDesktopLog(`Could not save text size: ${error.message}`)
+  );
+  return textSize;
+}
+
+function watchTextSizeShortcuts(contents) {
+  // Runs before the page and the hidden menu's own zoom accelerators, so every
+  // way of zooming moves the same setting that Settings shows.
+  contents.on('before-input-event', (event, input) => {
+    const action = textSizeShortcut(input);
+    if (!action) return;
+    event.preventDefault();
+    if (action === 'reset') setTextSize(DEFAULT_TEXT_SIZE);
+    else setTextSize(stepTextSize(textSize, action === 'larger' ? 1 : -1));
+  });
+  // Ctrl + mouse wheel. A trackpad fires a burst of these, so one step per
+  // burst rather than racing to the largest size.
+  contents.on('zoom-changed', (_event, direction) => {
+    const now = Date.now();
+    if (now - lastWheelZoomAt < 300) return;
+    lastWheelZoomAt = now;
+    setTextSize(stepTextSize(textSize, direction === 'in' ? 1 : -1));
+  });
+  // A reload (or the dev server's full refresh) starts from 100% again.
+  contents.on('did-finish-load', applyTextSize);
+}
+
 function consumeOutput(stream, runId, streamName) {
   if (!stream) return;
   const lines = readline.createInterface({ input: stream });
@@ -1453,6 +1507,8 @@ function registerIpc() {
     }
   });
   ipcMain.handle('logs:get', async (_event, limit) => readLogTail(limit));
+  ipcMain.handle('display:get-text-size', async () => textSize);
+  ipcMain.handle('display:set-text-size', async (_event, value) => setTextSize(value));
   ipcMain.handle('email:test', async () => {
     const config = await loadConfig();
     if (!config.email || !config.email.enabled) throw new Error('Email is disabled in configuration.');
@@ -1520,6 +1576,7 @@ function registerIpc() {
 
 async function createWindow() {
   await ensureConfig();
+  textSize = await readTextSize(displayPrefsPath());
   mainWindow = new BrowserWindow({
     width: 1380,
     height: 880,
@@ -1534,10 +1591,13 @@ async function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
+      // Set from the first frame, so a larger size never flashes at 100%.
+      zoomFactor: zoomFor(textSize),
     },
   });
 
   mainWindow.setMenuBarVisibility(false);
+  watchTextSizeShortcuts(mainWindow.webContents);
   mainWindow.on('close', (event) => {
     if (isQuitting) return;
     if (runtimeSettings.minimizeToTray === false) {
