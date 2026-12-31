@@ -1323,7 +1323,7 @@ function Settings({ config, setConfig, testEmail, emailTesting, schedulerState, 
       <div className="form-grid"><Field label="Default recipients" value={email.to || ''} onChange={(event) => updateEmail({ to: event.target.value })} hint="Used when a backup source sets no recipients of its own. Separate several with commas." /><Field label="Subject" value={email.subject || ''} onChange={(event) => updateEmail({ subject: event.target.value })} /></div>
       <div className="card-footer"><Button variant="secondary" busy={emailTesting} onClick={testEmail}>Send test email</Button></div></section>
     {systemInfo?.telemetryAvailable && <section className="card"><div className="section-heading"><div><span className="eyebrow">Privacy</span><h3>Usage data</h3></div><label className="toggle"><input type="checkbox" checked={config.telemetry?.enabled === true} onChange={(event) => setConfig((current) => ({ ...current, telemetry: { ...current.telemetry, enabled: event.target.checked, decidedAt: new Date().toISOString() } }))} /><span /></label></div>
-      <p className="telemetry-explainer">When this is on, Backup Genie tells us whether backups and restores succeed, roughly how large and how long they are, which version you run, and when the app crashes. Each report names your organisation's account ID (or the shared consumer group if you have none) and, once you sign in, a random ID for you, so we can see how Backup Genie works for each customer. It never sends file names, folder names, file contents, your email address, your name or your computer's name. Turning it off deletes anything not yet sent. The full list is in our privacy policy.</p>
+      <p className="telemetry-explainer">When this is on, Backup Genie tells us whether backups and restores succeed, roughly how large and how long they are, which version you run, and when the app crashes. Once you sign in, each report carries a random ID for you, so we can see how Backup Genie works for each person. It never sends file names, folder names, file contents, your email address, your name or your computer's name. Turning it off deletes anything not yet sent. The full list is in our privacy policy.</p>
     </section>}
     <section className="card"><div className="section-heading"><div><span className="eyebrow">Maintenance</span><h3>Updates</h3></div><Pill tone={updateState?.status === 'downloaded' ? 'success' : updateState?.status === 'error' ? 'warn' : 'neutral'}>{({ idle: 'Up to date', none: 'Up to date', checking: 'Checking…', available: 'Downloading', downloading: 'Downloading', downloaded: 'Ready to install', error: 'Check failed', unsupported: 'Installed app only' }[updateState?.status] || 'Up to date')}</Pill></div>
       <div className="preference-list">
@@ -2408,7 +2408,7 @@ export default function App() {
           <div className="update-banner telemetry-banner">
             <span className="update-dot" />
             <div className="update-banner-text">
-              <strong>Help improve Backup Genie?</strong> Share usage data on whether backups succeed, how long they take, and crashes, linked to your organisation and a random ID for you.
+              <strong>Help improve Backup Genie?</strong> Share usage data on whether backups succeed, how long they take, and crashes, linked to a random ID for you.
               Never file or folder names, contents, your name or your email.
             </div>
             <Button variant="secondary" onClick={() => decideTelemetry(false)}>No thanks</Button>

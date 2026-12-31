@@ -36,7 +36,6 @@ const { googleConfigFor, hasOwnAccount, connectTokenRef } = require('../src/util
 const { googleAccountLookupFailure } = require('../src/utils/googleAuthError');
 const { signInWithGoogle, cancelSignIn } = require('./googleSignIn');
 const { readSession, saveSession, updateSessionUser, clearSession, sessionToken, deviceIdentity, sessionView } = require('./session');
-const { resolveRelayIdentity } = require('../src/utils/reportEmail');
 const {
   normalizeTextSize,
   zoomFor,
@@ -197,8 +196,6 @@ async function saveConfig(submittedConfig) {
   validateConfig(secured.config);
   await writeConfigAtomic(target, secured.config);
   applyTelemetryConsent(secured.config);
-  // The account ID may have been entered or changed: later events follow it.
-  applyTelemetryIdentity(secured.config, await readSession().catch(() => null));
   trackConfigChanges(previous, secured.config);
   await applyDesktopSettings(secured.config);
   await configureSchedules(secured.config);
@@ -480,16 +477,11 @@ function track(name, props) {
   if (telemetry) telemetry.track(name, props);
 }
 
-// The tenant is the business account ID this install is set up with (hosted
-// storage or the company email relay). With none, it is the shared consumer
-// tenant. The person is whoever is signed in, by the control plane's random
-// person ID.
-function applyTelemetryIdentity(config, session) {
+// The person on usage data is whoever is signed in, by the control plane's
+// random person ID; with nobody signed in, it is the install.
+function applyTelemetryIdentity(session) {
   if (!telemetry) return;
-  telemetry.setIdentity({
-    tenantId: resolveRelayIdentity(config)?.tenantId,
-    personId: session?.signedIn ? session.user?.personId : null,
-  });
+  telemetry.setIdentity({ personId: session?.signedIn ? session.user?.personId : null });
 }
 
 // A session saved before person IDs existed has none. Ask the service once;
@@ -563,11 +555,11 @@ async function startTelemetry() {
   const config = await loadConfig();
   initTelemetry(config);
   const session = await readSession().catch(() => ({ signedIn: false }));
-  applyTelemetryIdentity(config, session);
+  applyTelemetryIdentity(session);
   if (telemetry.active && session.signedIn && !session.user?.personId) {
     // Not awaited: the window must not wait for a sleeping service to wake.
     ensureSessionPersonId(config, session)
-      .then((refreshed) => applyTelemetryIdentity(config, refreshed))
+      .then((refreshed) => applyTelemetryIdentity(refreshed))
       .catch(() => {});
   }
   if (telemetry.active) {
@@ -1458,14 +1450,14 @@ function registerIpc() {
     // Recorded as the person who signed out; later events belong to the install.
     track('signed_out');
     const cleared = await clearSession();
-    applyTelemetryIdentity(await loadConfig(), cleared);
+    applyTelemetryIdentity(cleared);
     return describeSession(cleared);
   });
   ipcMain.handle('session:sign-in', async () => {
     try {
       const session = await signInToAccount();
       // From here on, events belong to this person.
-      applyTelemetryIdentity(await loadConfig(), session);
+      applyTelemetryIdentity(session);
       track('sign_in_completed');
       return await describeSession(session);
     } catch (error) {
