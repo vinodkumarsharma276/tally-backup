@@ -34,6 +34,7 @@ const { statusIconBuffer } = require('./trayIcon');
 const { acceptRepository } = require('../src/versioning/RepoMarker');
 const { googleConfigFor, hasOwnAccount, connectTokenRef } = require('../src/utils/googleAuth');
 const { googleAccountLookupFailure } = require('../src/utils/googleAuthError');
+const { AUTH_TIMEOUT_MS, authOutcome } = require('../src/utils/googleAuthOutcome');
 const { signInWithGoogle, cancelSignIn } = require('./googleSignIn');
 const { readSession, saveSession, updateSessionUser, clearSession, sessionToken, deviceIdentity, sessionView } = require('./session');
 const {
@@ -64,6 +65,9 @@ let tray = null;
 let trayVisualState = 'idle';
 let currentOperation = null;
 let latestProgress = null;
+// "Connect Google" runs still waiting for the browser, by storage profile
+// ('' for the wizard's run, which names none). At most one per profile.
+const googleAuthRuns = new Map();
 let schedulerJobs = [];
 let schedulerState = { enabled: false, jobs: [], errors: [] };
 let runtimeSettings = {
@@ -1119,6 +1123,20 @@ function startChildOperation(type, args = {}) {
   );
 
   const startedAt = new Date().toISOString();
+  const authKey = args.profileName || '';
+  const authRun = isAuth ? { runId, child, profileName: args.profileName || null, superseded: false, cancelled: false } : null;
+  if (isAuth) {
+    // Clicking Connect Google again opens a fresh consent page; the earlier
+    // wait is stopped quietly instead of later reporting a timeout.
+    const previous = googleAuthRuns.get(authKey);
+    if (previous) {
+      previous.superseded = true;
+      previous.child.kill('SIGTERM');
+    }
+    authRun.expiresAt = new Date(Date.now() + AUTH_TIMEOUT_MS).toISOString();
+    googleAuthRuns.set(authKey, authRun);
+    emit('auth:state', { runId, status: 'waiting', profileName: authRun.profileName, expiresAt: authRun.expiresAt });
+  }
   if (!isAuth) {
     currentOperation = {
       runId,
@@ -1143,11 +1161,31 @@ function startChildOperation(type, args = {}) {
   });
   child.on('exit', async (code, signal) => {
     if (isAuth) {
-      emit('auth:state', { runId, status: code === 0 ? 'success' : 'failed', code, profileName: args.profileName || null });
-      appendDesktopLog(`Google sign-in ${code === 0 ? 'completed' : 'failed'} (code=${code}).`);
-      if (code === 0) track('storage_connected', { storage_type: 'google_drive' });
-      else track('storage_connect_failed', { storage_type: 'google_drive', exit_code: code ?? -1 });
-      if (code === 0) showNotification('Google connected', 'Your Google account is now linked.', 'success');
+      if (googleAuthRuns.get(authKey) === authRun) googleAuthRuns.delete(authKey);
+      if (authRun.superseded) {
+        appendDesktopLog(`Google sign-in runId=${runId} replaced by a newer attempt.`);
+        return;
+      }
+      const { status, reason } = authOutcome(code, authRun.cancelled ? signal || 'SIGTERM' : signal);
+      emit('auth:state', { runId, status, reason, code, profileName: authRun.profileName });
+      appendDesktopLog(
+        status === 'success'
+          ? `Google sign-in completed (code=${code}).`
+          : `Google sign-in failed (code=${code}, reason=${reason}${signal ? `, signal=${signal}` : ''}).`
+      );
+      if (status === 'success') {
+        track('storage_connected', { storage_type: 'google_drive' });
+        showNotification('Google connected', 'Your Google account is now linked.', 'success');
+      } else {
+        track('storage_connect_failed', { storage_type: 'google_drive', exit_code: code ?? -1, reason });
+        if (reason === 'timeout') {
+          showNotification(
+            'Google sign-in timed out',
+            'Click Connect Google again, and finish signing in on this computer.',
+            'failed'
+          );
+        }
+      }
       return;
     }
     const completed = {
@@ -1415,6 +1453,17 @@ function registerIpc() {
   ipcMain.handle('operation:cancel', async () => {
     if (!currentOperation) return false;
     currentOperation.child.kill('SIGTERM');
+    return true;
+  });
+  // Sign-ins still waiting for the browser, so a reopened window can show them.
+  ipcMain.handle('auth:status', async () =>
+    [...googleAuthRuns.values()].map(({ runId, profileName, expiresAt }) => ({ runId, status: 'waiting', profileName, expiresAt }))
+  );
+  ipcMain.handle('auth:cancel', async (_event, profileName) => {
+    const run = googleAuthRuns.get(profileName || '');
+    if (!run) return false;
+    run.cancelled = true;
+    run.child.kill('SIGTERM');
     return true;
   });
   ipcMain.handle('operation:status', async () =>
