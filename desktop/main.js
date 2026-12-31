@@ -34,6 +34,7 @@ const { statusIconBuffer } = require('./trayIcon');
 const { acceptRepository } = require('../src/versioning/RepoMarker');
 const { googleConfigFor, hasOwnAccount, connectTokenRef } = require('../src/utils/googleAuth');
 const { googleAccountLookupFailure } = require('../src/utils/googleAuthError');
+const { AUTH_TIMEOUT_MS, authOutcome } = require('../src/utils/googleAuthOutcome');
 const { signInWithGoogle, cancelSignIn } = require('./googleSignIn');
 const { readSession, saveSession, updateSessionUser, clearSession, sessionToken, deviceIdentity, sessionView } = require('./session');
 const {
@@ -47,6 +48,15 @@ const {
 } = require('./textSize');
 const { accountServiceUrl } = require('./accountService');
 const { wakingFetch } = require('../src/utils/wakingFetch');
+const { describeAnomaly } = require('./anomalies');
+const {
+  createRunLog,
+  readRunLog,
+  listRunLogIds,
+  readOrphanRuns,
+  mergeRuns,
+  pruneRunLogs,
+} = require('./runLog');
 const {
   migrateConfigSecrets,
   sanitizeConfigForRenderer,
@@ -64,6 +74,9 @@ let tray = null;
 let trayVisualState = 'idle';
 let currentOperation = null;
 let latestProgress = null;
+// "Connect Google" runs still waiting for the browser, by storage profile
+// ('' for the wizard's run, which names none). At most one per profile.
+const googleAuthRuns = new Map();
 let schedulerJobs = [];
 let schedulerState = { enabled: false, jobs: [], errors: [] };
 let runtimeSettings = {
@@ -106,6 +119,11 @@ function configPath() {
 function logsDirectory() {
   if (!app.isPackaged) return path.join(appRoot(), 'logs');
   return configPathManager.getLogsDir();
+}
+
+// One file per backup or restore run; see runLog.js.
+function runLogsDirectory() {
+  return path.join(logsDirectory(), 'runs');
 }
 
 async function ensureConfig() {
@@ -1031,9 +1049,13 @@ function watchTextSizeShortcuts(contents) {
   contents.on('did-finish-load', applyTextSize);
 }
 
-function consumeOutput(stream, runId, streamName) {
+function consumeOutput(stream, runId, streamName, runLog = null) {
   if (!stream) return;
   const lines = readline.createInterface({ input: stream });
+  const logLine = (line) => {
+    emit('operation:log', { runId, stream: streamName, line });
+    if (runLog) runLog.write(line);
+  };
   lines.on('line', (rawLine) => {
     const line = cleanTerminalText(rawLine);
     if (!line) return;
@@ -1042,30 +1064,31 @@ function consumeOutput(stream, runId, streamName) {
         const progress = JSON.parse(line.slice(PROGRESS_PREFIX.length));
         if (progress.kind === 'repo-conflict') {
           emit('repo:conflict', progress);
-          appendDesktopLog(`Repository conflict (${progress.status}) for profile '${progress.profileName}'.`);
+          const message = `Repository conflict (${progress.status}) for profile '${progress.profileName}'.`;
+          appendDesktopLog(message);
+          if (runLog) runLog.write(message);
           return;
         }
         if (progress.kind === 'anomaly') {
           emit('operation:anomaly', progress);
-          appendDesktopLog(`Anomaly: ${progress.type} for '${progress.sourceName}' (${progress.percentReuploaded}% re-uploaded).`);
-          showNotification(
-            'Check your backup storage',
-            `${progress.sourceName}: ${progress.percentReuploaded}% of data was re-uploaded. The destination may have been reset.`,
-            'failed'
-          );
+          const { log, notify } = describeAnomaly(progress);
+          appendDesktopLog(log);
+          if (runLog) runLog.write(log);
+          if (notify) showNotification(notify.title, notify.body, notify.tone);
           return;
         }
+        // Progress ticks drive the bar and the tray; they are not log lines.
         latestProgress = { runId, ...progress };
         emit('operation:progress', latestProgress);
         setTrayState('running', progressTooltip(progress, currentOperation));
       } catch {
-        emit('operation:log', { runId, stream: streamName, line });
+        logLine(line);
       }
       return;
     }
     // Winston logs errors to stdout, so both streams are watched; stack frames are skipped.
     if (!/^\s*at\s/.test(line) && (streamName === 'stderr' || /\[ERROR\]|\berror\b/i.test(line))) lastOperationError = line;
-    emit('operation:log', { runId, stream: streamName, line });
+    logLine(line);
   });
 }
 
@@ -1119,6 +1142,31 @@ function startChildOperation(type, args = {}) {
   );
 
   const startedAt = new Date().toISOString();
+  const authKey = args.profileName || '';
+  const authRun = isAuth ? { runId, child, profileName: args.profileName || null, superseded: false, cancelled: false } : null;
+  if (isAuth) {
+    // Clicking Connect Google again opens a fresh consent page; the earlier
+    // wait is stopped quietly instead of later reporting a timeout.
+    const previous = googleAuthRuns.get(authKey);
+    if (previous) {
+      previous.superseded = true;
+      previous.child.kill('SIGTERM');
+    }
+    authRun.expiresAt = new Date(Date.now() + AUTH_TIMEOUT_MS).toISOString();
+    googleAuthRuns.set(authKey, authRun);
+    emit('auth:state', { runId, status: 'waiting', profileName: authRun.profileName, expiresAt: authRun.expiresAt });
+  }
+  // Sign-in is not a backup or restore, so it gets no run log of its own.
+  const runLog = isAuth
+    ? null
+    : createRunLog(runLogsDirectory(), {
+        runId,
+        type,
+        origin: args.origin || 'manual',
+        sourceName: args.sourceName || null,
+        profileName: args.profileName || null,
+        startedAt,
+      });
   if (!isAuth) {
     currentOperation = {
       runId,
@@ -1134,20 +1182,46 @@ function startChildOperation(type, args = {}) {
     setTrayState('running', `${APP_NAME} — ${type === 'restore' ? 'Restoring…' : 'Backing up…'}`);
     emit('operation:state', { ...currentOperation, child: undefined, status: 'running' });
   }
-  consumeOutput(child.stdout, runId, 'stdout');
-  consumeOutput(child.stderr, runId, 'stderr');
+  consumeOutput(child.stdout, runId, 'stdout', runLog);
+  consumeOutput(child.stderr, runId, 'stderr', runLog);
 
   child.on('error', (error) => {
     emit('operation:log', { runId, stream: 'stderr', line: error.message });
+    if (runLog) runLog.write(error.message);
     appendDesktopLog(`${type} process error: ${error.message}`);
+  });
+  // 'close' rather than 'exit': it fires only once stdout and stderr are drained,
+  // so the footer lands after the run's last line instead of before it.
+  child.on('close', (code, signal) => {
+    if (runLog) runLog.close({ status: code === 0 ? 'success' : 'failed', code, signal });
   });
   child.on('exit', async (code, signal) => {
     if (isAuth) {
-      emit('auth:state', { runId, status: code === 0 ? 'success' : 'failed', code, profileName: args.profileName || null });
-      appendDesktopLog(`Google sign-in ${code === 0 ? 'completed' : 'failed'} (code=${code}).`);
-      if (code === 0) track('storage_connected', { storage_type: 'google_drive' });
-      else track('storage_connect_failed', { storage_type: 'google_drive', exit_code: code ?? -1 });
-      if (code === 0) showNotification('Google connected', 'Your Google account is now linked.', 'success');
+      if (googleAuthRuns.get(authKey) === authRun) googleAuthRuns.delete(authKey);
+      if (authRun.superseded) {
+        appendDesktopLog(`Google sign-in runId=${runId} replaced by a newer attempt.`);
+        return;
+      }
+      const { status, reason } = authOutcome(code, authRun.cancelled ? signal || 'SIGTERM' : signal);
+      emit('auth:state', { runId, status, reason, code, profileName: authRun.profileName });
+      appendDesktopLog(
+        status === 'success'
+          ? `Google sign-in completed (code=${code}).`
+          : `Google sign-in failed (code=${code}, reason=${reason}${signal ? `, signal=${signal}` : ''}).`
+      );
+      if (status === 'success') {
+        track('storage_connected', { storage_type: 'google_drive' });
+        showNotification('Google connected', 'Your Google account is now linked.', 'success');
+      } else {
+        track('storage_connect_failed', { storage_type: 'google_drive', exit_code: code ?? -1, reason });
+        if (reason === 'timeout') {
+          showNotification(
+            'Google sign-in timed out',
+            'Click Connect Google again, and finish signing in on this computer.',
+            'failed'
+          );
+        }
+      }
       return;
     }
     const completed = {
@@ -1166,6 +1240,7 @@ function startChildOperation(type, args = {}) {
     await trackRunOutcome({ type, completed, startedAt, args });
     // Written before the UI is told, so a refresh sees this run.
     await recordRun({
+      runId,
       type,
       status: completed.status,
       origin: completed.origin,
@@ -1241,14 +1316,42 @@ async function trackRunOutcome({ type, completed, startedAt, args }) {
 }
 
 async function recordRun(entry) {
+  let kept = null;
   try {
     const history = await readRunHistory();
     history.push(entry);
+    kept = history.slice(-RUN_HISTORY_LIMIT);
     await fs.ensureDir(path.dirname(runHistoryPath()));
-    await fs.writeJson(runHistoryPath(), history.slice(-RUN_HISTORY_LIMIT), { spaces: 2 });
+    await fs.writeJson(runHistoryPath(), kept, { spaces: 2 });
   } catch (error) {
     appendDesktopLog(`Could not record run history: ${error.message}`);
   }
+  // Run logs live as long as their history entry, plus a grace period for runs
+  // that never got one. Housekeeping failures are not worth reporting.
+  if (kept) {
+    const keepIds = new Set(kept.map((run) => run.runId).filter(Boolean));
+    await pruneRunLogs(runLogsDirectory(), keepIds).catch(() => {});
+  }
+}
+
+// Every run the Activity logs page can show, newest first.
+async function listRuns() {
+  const dir = runLogsDirectory();
+  const history = (await readRunHistory()).slice().reverse();
+  const logIds = await listRunLogIds(dir);
+  const current = currentOperation
+    ? {
+        runId: currentOperation.runId,
+        type: currentOperation.type,
+        origin: currentOperation.origin,
+        sourceName: currentOperation.sourceName,
+        startedAt: currentOperation.startedAt,
+      }
+    : null;
+  const known = new Set(history.map((run) => run.runId).filter(Boolean));
+  if (current) known.add(current.runId);
+  const orphans = await readOrphanRuns(dir, [...logIds].filter((id) => !known.has(id)));
+  return mergeRuns({ history, logIds, orphans, current });
 }
 
 function safeStartOperation(type, args = {}) {
@@ -1417,6 +1520,17 @@ function registerIpc() {
     currentOperation.child.kill('SIGTERM');
     return true;
   });
+  // Sign-ins still waiting for the browser, so a reopened window can show them.
+  ipcMain.handle('auth:status', async () =>
+    [...googleAuthRuns.values()].map(({ runId, profileName, expiresAt }) => ({ runId, status: 'waiting', profileName, expiresAt }))
+  );
+  ipcMain.handle('auth:cancel', async (_event, profileName) => {
+    const run = googleAuthRuns.get(profileName || '');
+    if (!run) return false;
+    run.cancelled = true;
+    run.child.kill('SIGTERM');
+    return true;
+  });
   ipcMain.handle('operation:status', async () =>
     currentOperation ? { ...currentOperation, child: undefined, status: 'running' } : null
   );
@@ -1547,6 +1661,10 @@ function registerIpc() {
   ipcMain.handle('logs:get', async (_event, limit) => readLogTail(limit));
   ipcMain.handle('display:get-text-size', async () => textSize);
   ipcMain.handle('display:set-text-size', async (_event, value) => setTextSize(value));
+  ipcMain.handle('runs:list', async () => listRuns());
+  // readRunLog rejects anything that is not a run id, so the renderer cannot
+  // use this to read an arbitrary file.
+  ipcMain.handle('runs:log', async (_event, runId) => readRunLog(runLogsDirectory(), runId));
   ipcMain.handle('email:test', async () => {
     const config = await loadConfig();
     if (!config.email || !config.email.enabled) throw new Error('Email is disabled in configuration.');

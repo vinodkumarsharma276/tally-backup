@@ -16,6 +16,13 @@
  *
  * The Google account you SIGN IN AS in the browser becomes the storage account.
  *
+ * The sign-in has to be finished in a browser on THIS computer: Google sends the
+ * browser back to 127.0.0.1, which on any other device is that device.
+ *
+ * Exit codes (src/utils/googleAuthOutcome.js), so the desktop app can say why:
+ *   0 connected, 1 other failure, 2 timed out, 3 refused by Google,
+ *   4 token could not be saved.
+ *
  * Usage:
  *   node tools/auth.js                               # config/config_test.json
  *   node tools/auth.js --config config/config.json
@@ -33,6 +40,7 @@ const { google } = require('googleapis');
 const GoogleDriveService = require('../src/GoogleDriveService');
 const { connectTokenRef } = require('../src/utils/googleAuth');
 const logger = require('../src/utils/logger');
+const { AUTH_TIMEOUT_MS, AUTH_EXIT, authError } = require('../src/utils/googleAuthOutcome');
 
 const SCOPES = ['https://www.googleapis.com/auth/drive.file'];
 
@@ -72,8 +80,19 @@ function openBrowser(target) {
   });
 }
 
-function runLoopbackFlow(driveService, credentials) {
+/**
+ * Waits on a 127.0.0.1 port for Google to send the browser back with a code.
+ * Rejects with an error whose exitCode says why (see AUTH_EXIT).
+ *
+ * @param {object} [options]
+ * @param {number} [options.timeoutMs]  how long to wait for the browser
+ * @param {function} [options.open]     opens the consent URL (tests pass their own)
+ */
+function runLoopbackFlow(driveService, credentials, { timeoutMs = AUTH_TIMEOUT_MS, open = openBrowser } = {}) {
   const { client_secret, client_id } = credentials.web || credentials.installed;
+
+  const minutes = Math.round(timeoutMs / 60000);
+  const waitText = minutes >= 1 ? `${minutes} minutes` : `${timeoutMs} ms`;
 
   return new Promise((resolve, reject) => {
     let settled = false;
@@ -89,7 +108,7 @@ function runLoopbackFlow(driveService, credentials) {
       if (query.error) {
         res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' });
         res.end('<h1 style="color:#c62828">Authorisation failed</h1><p>You can close this tab and try again.</p>');
-        finish(reject, new Error(`Authorisation failed: ${query.error}`));
+        finish(reject, authError(`Authorisation failed: ${query.error}`, AUTH_EXIT.DENIED));
         return;
       }
       if (!query.code) {
@@ -110,6 +129,7 @@ function runLoopbackFlow(driveService, credentials) {
       } catch (error) {
         res.writeHead(500, { 'Content-Type': 'text/html; charset=utf-8' });
         res.end(`<h1 style="color:#c62828">Token save failed</h1><p>${error.message}</p>`);
+        error.exitCode = AUTH_EXIT.SAVE_FAILED;
         finish(reject, error);
       }
     });
@@ -129,11 +149,18 @@ function runLoopbackFlow(driveService, credentials) {
       });
       logger.info('Opening the Google authorisation page in your browser…');
       logger.info(`If it does not open automatically, visit:\n${authUrl}`);
-      openBrowser(authUrl);
+      logger.info(`Finish signing in within ${waitText}, in a browser on this computer.`);
+      open(authUrl);
     });
 
-    // Safety timeout so the child process never hangs forever.
-    setTimeout(() => finish(reject, new Error('Timed out waiting for Google authorisation (5 minutes).')), 5 * 60 * 1000).unref();
+    // Safety timeout so the child process never hangs forever. After it the
+    // port is closed, so a browser that comes back late shows "refused to
+    // connect"; the exit code lets the app explain that instead.
+    setTimeout(() => finish(reject, authError(
+      `Timed out waiting for Google authorisation (${waitText}). ` +
+      'The sign-in must be finished in a browser on this computer. Start it again.',
+      AUTH_EXIT.TIMEOUT
+    )), timeoutMs).unref();
   });
 }
 
@@ -149,11 +176,17 @@ async function main() {
   logger.info('You can now run a backup.');
 }
 
-main().catch((error) => {
-  logger.error('Auth failed:', error.message || error);
-  logger.info(
-    'If you see access_denied: the Google account must be allowed by the OAuth consent screen ' +
-    '(published, or added as a Test User in Google Cloud Console).'
-  );
-  process.exit(1);
-});
+module.exports = { runLoopbackFlow };
+
+if (require.main === module) {
+  main().catch((error) => {
+    logger.error('Auth failed:', error.message || error);
+    if (error.exitCode !== AUTH_EXIT.TIMEOUT) {
+      logger.info(
+        'If you see access_denied: the Google account must be allowed by the OAuth consent screen ' +
+        '(published, or added as a Test User in Google Cloud Console).'
+      );
+    }
+    process.exit(error.exitCode || AUTH_EXIT.FAILED);
+  });
+}

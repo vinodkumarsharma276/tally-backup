@@ -208,7 +208,8 @@ rearrange some pages into fewer columns. The choice is kept in `data/display.jso
 | Secrets | The OS credential vault (Windows Credential Manager, via `keytar`) |
 
 Logs rotate daily and are kept for 30 days: `tally-backup-YYYY-MM-DD.log` for everything,
-`error-YYYY-MM-DD.log` for failures only. The **Logs** page tails them inside the app.
+`error-YYYY-MM-DD.log` for failures only. Each backup and restore also keeps its own log in
+`logs\runs\`. The **Activity logs** page opens any of them, or today's shared log.
 
 **Secrets are never written to `config.json`.** Where a credential would go, the file
 holds a reference such as `secret:config.google.oauth.token`, and the real value lives in
@@ -282,7 +283,8 @@ lowering it frees space at the next garbage collection.
 ## Troubleshooting
 
 **"Connect Google" does not complete.** The consent window needs a browser and outbound
-HTTPS on port 443. Check a proxy or firewall, then try again. If the account previously
+HTTPS on port 443. Check a proxy or firewall, then try again. Finish signing in on the same
+computer within 15 minutes; after that, click **Connect Google** again. If the account previously
 authorised an older build, remove the app under
 [Google account permissions](https://myaccount.google.com/permissions) and reconnect.
 

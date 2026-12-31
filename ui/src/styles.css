@@ -366,6 +366,12 @@ main { min-width:0; overflow:hidden; }.topbar { height:80px; padding:0 36px; bor
 [data-theme='light'] .credential-note.credential-error{background:rgba(214,146,10,.1);color:#9a6a05}
 [data-theme='light'] .credential-note.credential-error>span{background:#d6920a;color:#ffffff}
 
+/* "Connect Google" is open in the browser and the app is waiting for it. */
+.credential-note.credential-waiting{color:#8ec5ff;background:rgba(100,185,255,.07)}
+.credential-note.credential-waiting>span{flex:none;background:#173a5a;color:#b5dbff}
+[data-theme='light'] .credential-note.credential-waiting{background:rgba(36,111,190,.08);color:#1f5f9e}
+[data-theme='light'] .credential-note.credential-waiting>span{background:#2a74c0;color:#ffffff}
+
 /* Backup & restore: a list you can scan, and one editor at a time.
    Every source used to render its whole form, so the page grew by the height
    of a form per source and the hundredth sat an unreasonable scroll from the
@@ -456,3 +462,8 @@ main { min-width:0; overflow:hidden; }.topbar { height:80px; padding:0 36px; bor
    give way instead. Only below the default layout's 1064px, so the default size
    is untouched. */
 @media(max-width:1000px){.button{white-space:nowrap;flex-shrink:0}.page-title-row{gap:16px}}
+.run-picker{display:flex;flex-direction:column;gap:12px}
+.run-picker .field{max-width:640px}
+.run-summary{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:11px;color:#7f929e}
+.run-summary .button{margin-left:auto}
+[data-theme='light'] .run-summary{color:#4d6270}
