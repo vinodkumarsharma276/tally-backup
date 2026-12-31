@@ -462,3 +462,8 @@ main { min-width:0; overflow:hidden; }.topbar { height:80px; padding:0 36px; bor
    give way instead. Only below the default layout's 1064px, so the default size
    is untouched. */
 @media(max-width:1000px){.button{white-space:nowrap;flex-shrink:0}.page-title-row{gap:16px}}
+.run-picker{display:flex;flex-direction:column;gap:12px}
+.run-picker .field{max-width:640px}
+.run-summary{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:11px;color:#7f929e}
+.run-summary .button{margin-left:auto}
+[data-theme='light'] .run-summary{color:#4d6270}

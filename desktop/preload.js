@@ -32,6 +32,8 @@ contextBridge.exposeInMainWorld('tallyDesktop', {
   getGoogleAuthStatus: () => ipcRenderer.invoke('auth:status'),
   cancelGoogleAuth: (profileName) => ipcRenderer.invoke('auth:cancel', profileName),
   getLogs: (limit) => ipcRenderer.invoke('logs:get', limit),
+  listRuns: () => ipcRenderer.invoke('runs:list'),
+  getRunLog: (runId) => ipcRenderer.invoke('runs:log', runId),
   testEmail: () => ipcRenderer.invoke('email:test'),
   openPath: (targetPath) => ipcRenderer.invoke('system:open-path', targetPath),
   getSystemInfo: () => ipcRenderer.invoke('system:info'),
